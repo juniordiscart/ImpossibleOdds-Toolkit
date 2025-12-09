@@ -42,7 +42,7 @@ namespace ImpossibleOdds.Serialization.Processors
         {
             targetType.ThrowIfNull(nameof(targetType));
 
-            if ((dataToDeserialize == null) || !typeof(IPEndPoint).IsAssignableFrom(targetType))
+            if ((dataToDeserialize == null) || !SerializationUtilities.CanAssignTo(targetType, typeof(IPEndPoint)))
             {
                 deserializedResult = null;
                 return false;

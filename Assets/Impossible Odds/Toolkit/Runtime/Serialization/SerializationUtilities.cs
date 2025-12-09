@@ -14,6 +14,22 @@ namespace ImpossibleOdds.Serialization
 		private static readonly ConcurrentDictionary<Type, ISerializationReflectionMap> TypeMapCache = new ConcurrentDictionary<Type, ISerializationReflectionMap>();
 
 		/// <summary>
+		/// Test whether a type can be assigned to another type.
+		/// This will also check whether the target type is nullable.
+		/// </summary>
+		/// <param name="targetType">Type of the value at the left-hand side of the assignment operator.</param>
+		/// <param name="sourceType">Type of the value at the right-hand side of the assignment operator</param>
+		/// <returns>True if a value from the source type can be assigned to the target type.</returns>
+		public static bool CanAssignTo(Type targetType, Type sourceType)
+		{
+			targetType.ThrowIfNull(nameof(targetType));
+			sourceType.ThrowIfNull(nameof(sourceType));
+			
+			targetType = Nullable.GetUnderlyingType(targetType) ?? targetType;
+			return targetType.IsAssignableFrom(sourceType);
+		}
+		
+		/// <summary>
 		/// Test whether a type is truly nullable.
 		/// </summary>
 		/// <param name="type">Type to test.</param>

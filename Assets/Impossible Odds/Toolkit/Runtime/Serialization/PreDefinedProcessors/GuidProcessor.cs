@@ -44,7 +44,7 @@ namespace ImpossibleOdds.Serialization.Processors
 		/// <returns>True if the serialization is compatible and accepted, false otherwise.</returns>
 		public bool Serialize(object objectToSerialize, out object serializedResult)
 		{
-			if ((objectToSerialize == null) || !typeof(Guid).IsAssignableFrom(objectToSerialize.GetType()))
+			if ((objectToSerialize == null) || !SerializationUtilities.CanAssignTo(typeof(Guid), objectToSerialize.GetType()))
 			{
 				serializedResult = null;
 				return false;
@@ -58,7 +58,7 @@ namespace ImpossibleOdds.Serialization.Processors
 
 			if (!Definition.SupportedTypes.Contains(typeof(string)))
 			{
-				throw new SerializationException("The converted type of a {0} type is not supported.", typeof(Guid).Name);
+				throw new SerializationException("The converted type of a {0} type is not supported.", nameof(Guid));
 			}
 
 			Guid guid = (Guid)objectToSerialize;
@@ -77,7 +77,7 @@ namespace ImpossibleOdds.Serialization.Processors
 		{
 			targetType.ThrowIfNull(nameof(targetType));
 
-			if ((dataToDeserialize == null) || !typeof(Guid).IsAssignableFrom(targetType))
+			if ((dataToDeserialize == null) || !SerializationUtilities.CanAssignTo(targetType, typeof(Guid)))
 			{
 				deserializedResult = null;
 				return false;
@@ -90,12 +90,12 @@ namespace ImpossibleOdds.Serialization.Processors
 			}
 
 			// At this point, a conversion is needed, but all types other than string will throw an exception.
-			if (!(dataToDeserialize is string))
+			if (dataToDeserialize is not string strValue)
 			{
-				throw new SerializationException("Only values of type {0} can be used to convert to a {1} value.", typeof(string).Name, typeof(Guid).Name);
+				throw new SerializationException("Only values of type {0} can be used to convert to a {1} value.", nameof(String), nameof(Guid));
 			}
 
-			deserializedResult = Guid.Parse(dataToDeserialize as string);
+			deserializedResult = Guid.Parse(strValue);
 			return true;
 		}
 	}
