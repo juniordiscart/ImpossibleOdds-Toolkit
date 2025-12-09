@@ -151,6 +151,7 @@
 				new Color32Processor(this, this, defaultProcessingMethod),
 				new LookupProcessor(this),
 				new SequenceProcessor(this),
+				new AnonymousTypeObjectProcessor(this),
 				new CustomObjectSequenceProcessor(this),
 				new CustomObjectLookupProcessor(this),
 			};

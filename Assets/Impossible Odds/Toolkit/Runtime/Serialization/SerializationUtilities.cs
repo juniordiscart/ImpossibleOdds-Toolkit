@@ -13,6 +13,15 @@ namespace ImpossibleOdds.Serialization
 		private static readonly ConcurrentDictionary<Type, SequenceCollectionTypeInfo> SequenceTypeInfoCache = new ConcurrentDictionary<Type, SequenceCollectionTypeInfo>();
 		private static readonly ConcurrentDictionary<Type, ISerializationReflectionMap> TypeMapCache = new ConcurrentDictionary<Type, ISerializationReflectionMap>();
 
+		public static bool IsAnonymousType(Type type)
+		{
+			type.ThrowIfNull(nameof(type));
+			return Attribute.IsDefined(type, typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false)
+			   && type.IsGenericType
+			   && type.Name.Contains("AnonymousType")
+			   && (type.Name.StartsWith("<>") || type.Name.StartsWith("VB$"));
+		}
+
 		/// <summary>
 		/// Test whether a type can be assigned to another type.
 		/// This will also check whether the target type is nullable.
