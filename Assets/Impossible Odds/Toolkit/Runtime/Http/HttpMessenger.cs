@@ -74,58 +74,56 @@
 		private UnityWebRequest GenerateWebRequest(IHttpRequest request)
 		{
 			string url = messageConfigurator.GenerateRequestUrl(request);
-			UnityWebRequest unityWebRequest = null;
+			UnityWebRequest unityWebRequest;
 
-			if (request is IHttpGetRequest getRequest)
+			switch (request)
 			{
-				// Check whether the get request has a further specified type, e.g. texture or audio clip.
-				if (getRequest is IHttpGetAudioClipRequest audioClipRequest)
+				case IHttpGetRequest getRequest:
 				{
-					unityWebRequest = UnityWebRequestMultimedia.GetAudioClip(url, audioClipRequest.AudioType);
+					unityWebRequest = getRequest switch
+					{
+						// Check whether the get request has a further specified type, e.g. texture or audio clip.
+						IHttpGetAudioClipRequest audioClipRequest => UnityWebRequestMultimedia.GetAudioClip(url, audioClipRequest.AudioType),
+						IHttpGetTextureRequest => UnityWebRequestTexture.GetTexture(url),
+						IHttpGetAssetBundleRequest => UnityWebRequestAssetBundle.GetAssetBundle(url),
+						_ => UnityWebRequest.Get(url)
+					};
+
+					break;
 				}
-				else if (getRequest is IHttpGetTextureRequest textureRequest)
-				{
-					unityWebRequest = UnityWebRequestTexture.GetTexture(url);
-				}
-				else if (getRequest is IHttpGetAssetBundleRequest assetBundleRequest)
-				{
-					unityWebRequest = UnityWebRequestAssetBundle.GetAssetBundle(url);
-				}
-				else
-				{
-					unityWebRequest = UnityWebRequest.Get(url);
-				}
-			}
-			else if (request is IHttpPostRequest postRequest)
-			{
-#if UNITY_2022_2_OR_NEWER
-				unityWebRequest = UnityWebRequest.PostWwwForm(url, messageConfigurator.GenerateRequestPostBody(postRequest));
-#else
-				unityWebRequest = UnityWebRequest.Post(url, messageConfigurator.GenerateRequestPostBody(postRequest));
-#endif
-			}
-			else if (request is IHttpPutStringRequest putStringRequest)
-			{
-				unityWebRequest = UnityWebRequest.Put(url, putStringRequest.PutData);
-			}
-			else if (request is IHttpPutBinaryRequest putBinaryRequest)
-			{
-				unityWebRequest = UnityWebRequest.Put(url, putBinaryRequest.PutData);
-			}
-			else
-			{
-				throw new HttpException("Request of type {0} could not be mapped to a supported type of {1}.", request.GetType().Name, typeof(UnityWebRequest).Name);
+				case IHttpPostRequest postRequest:
+					// Don't use a regular Unity POST-type request, as it expects the content to be in 'application/x-www-form-urlencoded' format.
+					unityWebRequest = new UnityWebRequest(url, "POST");
+					unityWebRequest.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(messageConfigurator.GenerateRequestPostBody(postRequest)));
+					unityWebRequest.downloadHandler = new DownloadHandlerBuffer();
+				
+					// TODO: determine other types of POST-content
+					unityWebRequest.SetRequestHeader("Content-Type", "application/json");
+					break;
+				case IHttpPutStringRequest putStringRequest:
+					unityWebRequest = UnityWebRequest.Put(url, putStringRequest.PutData);
+					break;
+				case IHttpPutBinaryRequest putBinaryRequest:
+					unityWebRequest = UnityWebRequest.Put(url, putBinaryRequest.PutData);
+					break;
+				case IHttpDeleteRequest:
+					unityWebRequest = UnityWebRequest.Delete(url);
+					break;
+				default:
+					throw new HttpException($"Request of type {request.GetType().Name} could not be mapped to a supported type of {nameof(UnityWebRequest)}.");
 			}
 
 			IDictionary headerData = messageConfigurator.GenerateRequestHeaders(request);
-			if (headerData != null)
+			if (headerData == null)
 			{
-				foreach (DictionaryEntry header in headerData)
-				{
-					unityWebRequest.SetRequestHeader(
-						SerializationUtilities.PostProcessValue<string>(header.Key),
-						SerializationUtilities.PostProcessValue<string>(header.Value));
-				}
+				return unityWebRequest;
+			}
+			
+			foreach (DictionaryEntry header in headerData)
+			{
+				unityWebRequest.SetRequestHeader(
+					SerializationUtilities.PostProcessValue<string>(header.Key),
+					SerializationUtilities.PostProcessValue<string>(header.Value));
 			}
 
 			return unityWebRequest;
@@ -152,33 +150,32 @@
 			IHttpResponse response = InstantiateResponse(handle);
 			messageConfigurator.ProcessResponseHeaders(response, webOP.GetResponseHeaders());
 
-			// If the response expects structured data to be returned,
-			if ((response is IHttpStructuredResponse structuredResponse) && !string.IsNullOrWhiteSpace(webOP.downloadHandler.text))
+			switch (response)
 			{
-				messageConfigurator.ProcessResponsePostBody(structuredResponse, webOP.downloadHandler.text);
-			}
-			else if (response is IHttpAudioClipResponse audioClipResponse)
-			{
-				audioClipResponse.AudioClip = DownloadHandlerAudioClip.GetContent(webOP);
-			}
-			else if (response is IHttpTextureResponse textureResponse)
-			{
-				textureResponse.Texture = DownloadHandlerTexture.GetContent(webOP);
-			}
-			else if (response is IHttpAssetBundleResponse assetBundleResponse)
-			{
-				assetBundleResponse.AssetBundle = DownloadHandlerAssetBundle.GetContent(webOP);
-			}
-			else if (response is IHttpCustomResponse customResponse)
-			{
-				try
-				{
-					customResponse.ProcessResponse(handle.WebRequest);
-				}
-				catch (Exception e)
-				{
-					Log.Exception(e);
-				}
+				// If the response expects structured data to be returned,
+				case IHttpStructuredResponse structuredResponse when !string.IsNullOrWhiteSpace(webOP.downloadHandler.text):
+					messageConfigurator.ProcessResponsePostBody(structuredResponse, webOP.downloadHandler.text);
+					break;
+				case IHttpAudioClipResponse audioClipResponse:
+					audioClipResponse.AudioClip = DownloadHandlerAudioClip.GetContent(webOP);
+					break;
+				case IHttpTextureResponse textureResponse:
+					textureResponse.Texture = DownloadHandlerTexture.GetContent(webOP);
+					break;
+				case IHttpAssetBundleResponse assetBundleResponse:
+					assetBundleResponse.AssetBundle = DownloadHandlerAssetBundle.GetContent(webOP);
+					break;
+				case IHttpCustomResponse customResponse:
+					try
+					{
+						customResponse.ProcessResponse(handle.WebRequest);
+					}
+					catch (Exception e)
+					{
+						Log.Exception(e);
+					}
+
+					break;
 			}
 
 			handle.Response = response;
