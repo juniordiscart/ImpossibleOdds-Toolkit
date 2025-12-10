@@ -87,8 +87,32 @@
 			{
 				throw new SerializationException("Only values of type {0} can be used to convert to a {1} value.", nameof(String), nameof(DateTime));
 			}
-
-			deserializedResult = string.IsNullOrWhiteSpace(dateTimeFormat) ? DateTime.Parse(strValue, Definition.FormatProvider) : DateTime.ParseExact(strValue, dateTimeFormat, CultureInfo.InvariantCulture);
+			
+			// If a format was specified, try to parse the string using that format first.
+			if (!dateTimeFormat.IsNullOrWhiteSpace())
+			{
+				switch (dateTimeFormat)
+				{
+					case "o":
+					case "O":
+						if (DateTime.TryParse(strValue, Definition.FormatProvider, DateTimeStyles.RoundtripKind, out DateTime deserializedDateTime))
+						{
+							deserializedResult = deserializedDateTime;
+							return true;
+						}
+						break;
+					default:
+						if (DateTime.TryParseExact(strValue, dateTimeFormat, Definition.FormatProvider, DateTimeStyles.None, out deserializedDateTime))
+						{
+							deserializedResult = deserializedDateTime;
+							return true;
+						}
+						break;
+				}
+			}
+			
+			// Fallback to the default format provider.
+			deserializedResult = DateTime.Parse(strValue, Definition.FormatProvider);
 			return true;
 		}
 	}
