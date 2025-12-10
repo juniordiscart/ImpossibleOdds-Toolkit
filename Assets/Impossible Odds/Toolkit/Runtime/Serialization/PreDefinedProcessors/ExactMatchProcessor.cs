@@ -48,9 +48,8 @@
 		{
 			targetType.ThrowIfNull(nameof(targetType));
 
-			// If the data is null and the type can't accept nullable types, or the target type is not assignable from, then quit.
-			if (((dataToDeserialize == null) && !SerializationUtilities.IsNullableType(targetType)) ||
-				!targetType.IsAssignableFrom(dataToDeserialize.GetType()))
+			// If the data is null and the type isn't nullable, or the target type is not assignable from, then quit.
+			if ((dataToDeserialize == null) && !SerializationUtilities.IsNullableType(targetType) || !SerializationUtilities.CanAssignTo(targetType, dataToDeserialize.GetType()))
 			{
 				deserializedResult = null;
 				return false;
