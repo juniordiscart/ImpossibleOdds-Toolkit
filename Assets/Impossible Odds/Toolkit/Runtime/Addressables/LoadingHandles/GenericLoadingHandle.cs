@@ -15,20 +15,28 @@
 	// where TObject : UnityEngine.Object
 	{
 		protected readonly AsyncOperationHandle<TObject> loadingHandle;
-		private bool disposed = false;
-		private bool released = false;
+
+		private bool disposed;
+		private bool released;
+
+		private Action<IAddressablesLoadingHandle> onCompletedDelegate;
+		private Action<IAddressablesLoadingHandle<TObject>> onCompletedTDelegate;
+
 
 		/// <inheritdoc />
-		public event Action<IAddressablesLoadingHandle<TObject>> onCompleted;
+		public event Action<IAddressablesLoadingHandle<TObject>> onCompleted
+		{
+			add => onCompletedTDelegate += value;
+			remove => onCompletedTDelegate -= value;
+		}
 
 		/// <inheritdoc />
 		event Action<IAddressablesLoadingHandle> IAddressablesLoadingHandle.onCompleted
 		{
-			add => onCompleted += value;
-			remove => onCompleted -= value;
+			add => onCompletedDelegate += value;
+			remove => onCompletedDelegate -= value;
 		}
 
-		/// <inheritdoc />
 		public AsyncOperationHandle<TObject> LoadingHandle
 		{
 			get => loadingHandle;
@@ -134,7 +142,7 @@
 		/// <inheritdoc />
 		void IEnumerator.Reset()
 		{
-			throw new NotImplementedException();
+			throw new NotImplementedException(nameof(IEnumerator.Reset));
 		}
 
 		/// <inheritdoc />
@@ -145,7 +153,7 @@
 
 		private void OnCompleted(AsyncOperationHandle<TObject> handle)
 		{
-			// If the handle is already disposed off, then unload the handle immediately.
+			// If the handle is already disposed of, then unload the handle immediately.
 			if (disposed && !released)
 			{
 				Addressables.Release(loadingHandle);
@@ -153,7 +161,8 @@
 				return;
 			}
 
-			onCompleted.InvokeIfNotNull(this);
+			onCompletedDelegate.InvokeIfNotNull(this);
+			onCompletedTDelegate.InvokeIfNotNull(this);
 		}
 	}
 }

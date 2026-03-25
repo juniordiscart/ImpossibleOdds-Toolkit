@@ -13,11 +13,10 @@
 	public class AssetLoadingHandle<T> : GenericLoadingHandle<T>
 	where T : UnityEngine.Object
 	{
-		/// <inheritdoc />
 		public new event Action<AssetLoadingHandle<T>> onCompleted;
 
 		/// <summary>
-		/// Load the object using it's asset address.
+		/// Load the object using its asset address.
 		/// </summary>
 		/// <param name="assetAddress">The address of the asset.</param>
 		public AssetLoadingHandle(string assetAddress)
@@ -35,7 +34,7 @@
 		{ }
 
 		/// <summary>
-		/// Load the object using it's resource location.
+		/// Load the object using its resource location.
 		/// </summary>
 		/// <param name="location">The resource location of the asset.</param>
 		public AssetLoadingHandle(IResourceLocation location)
