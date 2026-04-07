@@ -1,7 +1,7 @@
-﻿namespace ImpossibleOdds.Http
-{
-	using ImpossibleOdds.Weblink;
+﻿using ImpossibleOdds.Weblink;
 
+namespace ImpossibleOdds.Http
+{
 	public interface IHttpRequest : IWeblinkRequest
 	{
 		string URL

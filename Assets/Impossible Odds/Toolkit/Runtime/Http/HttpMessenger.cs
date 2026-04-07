@@ -1,20 +1,22 @@
-﻿namespace ImpossibleOdds.Http
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using ImpossibleOdds.Weblink;
+using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Json;
+using UnityEngine.Networking;
+
+namespace ImpossibleOdds.Http
 {
-	using System;
-	using System.Text;
-	using System.Collections;
-	using UnityEngine.Networking;
-	using ImpossibleOdds.Weblink;
-	using ImpossibleOdds.Serialization;
-	using ImpossibleOdds.Json;
 
 	public class HttpMessenger : WeblinkMessenger<IHttpRequest, IHttpResponse, HttpMessageHandle, HttpResponseTypeAttribute, HttpResponseCallbackAttribute>
 	{
-		private IHttpMessageConfigurator messageConfigurator = null;
+		private IHttpMessageConfigurator messageConfigurator;
 
 		/// <summary>
-		/// The configurator being used for handling the URL, header and POST-body data.
-		/// Note: before switching the configurator, make sure all pending requests receive a response, or stop them.
+		/// The configurator being used for handling the URL, header, and POST-body data.
+		/// Note: before switching the configurator, make sure all pending requests receive a response or stop them.
 		/// </summary>
 		public IHttpMessageConfigurator MessageConfigurator
 		{
@@ -91,6 +93,9 @@
 
 					break;
 				}
+				case IHttpMultiPartPostRequest multiPartPostRequest:
+					unityWebRequest = UnityWebRequest.Post(url, new List<IMultipartFormSection>(multiPartPostRequest.FormSections));
+					break;
 				case IHttpPostRequest postRequest:
 					// Don't use a regular Unity POST-type request, as it expects the content to be in 'application/x-www-form-urlencoded' format.
 					unityWebRequest = new UnityWebRequest(url, "POST");
