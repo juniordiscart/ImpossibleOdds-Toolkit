@@ -15,19 +15,6 @@ namespace ImpossibleOdds.Xml.Processors
 
 		public XmlPrimitiveProcessingMethod ProcessingMethod { get; set; }
 
-		ISerializationDefinition IProcessor.Definition
-		{
-			get
-			{
-				return ProcessingMethod switch
-				{
-					XmlPrimitiveProcessingMethod.Attributes => AttributesProcessor.Definition,
-					XmlPrimitiveProcessingMethod.Elements => ElementsProcessor.Definition,
-					_ => throw new XmlException("Unsupported processing method ('{0}') to retrieve the serialization definition for.", ProcessingMethod.ToString())
-				};
-			}
-		}
-
 		public UnityPrimitiveXmlSwitchProcessor(TAttributesProcessor attributesProcessor, TElementsProcessor elementsProcessor, XmlPrimitiveProcessingMethod preferredProcessingMethod)
 		{
 			attributesProcessor.ThrowIfNull(nameof(attributesProcessor));
@@ -39,45 +26,63 @@ namespace ImpossibleOdds.Xml.Processors
 		}
 
 		/// <inheritdoc />
-		public virtual object Serialize(object objectToSerialize)
+		public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
 		{
-			return ProcessingMethod switch
+			switch (ProcessingMethod)
 			{
-				XmlPrimitiveProcessingMethod.Attributes => AttributesProcessor.Serialize(objectToSerialize),
-				XmlPrimitiveProcessingMethod.Elements => ElementsProcessor.Serialize(objectToSerialize),
-				_ => throw new SerializationException($"Unsupported processing method ('{ProcessingMethod.DisplayName()}') to serialize the value.")
-			};
+				case XmlPrimitiveProcessingMethod.Attributes:
+					return AttributesProcessor.TrySerialize(objectToSerialize, context, out result);
+				case XmlPrimitiveProcessingMethod.Elements:
+					return ElementsProcessor.TrySerialize(objectToSerialize, context, out result);
+				default:
+					// An unknown processing method handles nothing, so that the next processor is tried.
+					result = null;
+					return false;
+			}
 		}
 
 		/// <inheritdoc />
-		public virtual object Deserialize(Type targetType, object dataToDeserialize)
+		public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
 		{
-			return ProcessingMethod switch
+			switch (ProcessingMethod)
 			{
-				XmlPrimitiveProcessingMethod.Attributes => AttributesProcessor.Deserialize(targetType, dataToDeserialize),
-				XmlPrimitiveProcessingMethod.Elements => ElementsProcessor.Deserialize(targetType, dataToDeserialize),
-				_ => throw new SerializationException($"Unsupported processing method ('{ProcessingMethod.DisplayName()}') to deserialize the value.")
-			};
+				case XmlPrimitiveProcessingMethod.Attributes:
+					return AttributesProcessor.TryDeserialize(targetType, dataToDeserialize, context, out result);
+				case XmlPrimitiveProcessingMethod.Elements:
+					return ElementsProcessor.TryDeserialize(targetType, dataToDeserialize, context, out result);
+				default:
+					// An unknown processing method handles nothing, so that the next processor is tried.
+					result = null;
+					return false;
+			}
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanSerialize(object objectToSerialize)
+		/// <summary>
+		/// Does the processor of the current processing method accept the object to serialize?
+		/// </summary>
+		public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
 		{
+			definition.ThrowIfNull(nameof(definition));
+
 			return ProcessingMethod switch
 			{
-				XmlPrimitiveProcessingMethod.Attributes => AttributesProcessor.CanSerialize(objectToSerialize),
-				XmlPrimitiveProcessingMethod.Elements => ElementsProcessor.CanSerialize(objectToSerialize),
+				XmlPrimitiveProcessingMethod.Attributes => AttributesProcessor.CanSerialize(objectToSerialize, definition),
+				XmlPrimitiveProcessingMethod.Elements => ElementsProcessor.CanSerialize(objectToSerialize, definition),
 				_ => false
 			};
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+		/// <summary>
+		/// Does the processor of the current processing method accept the data to deserialize to the target type?
+		/// </summary>
+		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
 		{
+			definition.ThrowIfNull(nameof(definition));
+
 			return ProcessingMethod switch
 			{
-				XmlPrimitiveProcessingMethod.Attributes => AttributesProcessor.CanDeserialize(targetType, dataToDeserialize),
-				XmlPrimitiveProcessingMethod.Elements => ElementsProcessor.CanDeserialize(targetType, dataToDeserialize),
+				XmlPrimitiveProcessingMethod.Attributes => AttributesProcessor.CanDeserialize(targetType, dataToDeserialize, definition),
+				XmlPrimitiveProcessingMethod.Elements => ElementsProcessor.CanDeserialize(targetType, dataToDeserialize, definition),
 				_ => false
 			};
 		}

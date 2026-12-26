@@ -50,7 +50,7 @@ namespace ImpossibleOdds
 				return false;
 			}
 
-			Log.Error("Argument '{0}' is {1}.", argumentName, ((argument == null) ? "null" : "empty"));
+			Log.Error($"Argument '{argumentName}' is {((argument == null) ? "null" : "empty")}.");
 			return true;
 		}
 
@@ -67,7 +67,7 @@ namespace ImpossibleOdds
 				return false;
 			}
 
-			Log.Error("Argument '{0}' is {1}.", argumentName, ((argument == null) ? "null" : "whitespace"));
+			Log.Error($"Argument '{argumentName}' is {((argument == null) ? "null" : "whitespace")}.");
 			return true;
 
 		}

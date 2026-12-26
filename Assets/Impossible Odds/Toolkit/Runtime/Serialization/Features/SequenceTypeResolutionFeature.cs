@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using ImpossibleOdds.Serialization.Caching;
 
 namespace ImpossibleOdds.Serialization
@@ -31,18 +30,22 @@ namespace ImpossibleOdds.Serialization
         public int TypeResolutionIndex { get; }
 
         /// <inheritdoc />
-        public Type FindTypeInSourceData(Type targetType, IList sourceData, ISerializationDefinition definition)
+        public Type FindTypeInSourceData(Type targetType, IList sourceData, in SerializationContext context)
         {
             targetType.ThrowIfNull(nameof(targetType));
             sourceData.ThrowIfNull(nameof(sourceData));
-            definition.ThrowIfNull(nameof(definition));
 
             ListCollectionTypeInfo sourceCollectionInfo = SerializationUtilities.GetCollectionTypeInfo(sourceData);
             ITypeResolutionParameter[] typeResolutionParameters = SerializationUtilities.GetTypeMap(targetType).GetTypeResolutionParameters(TypeResolutionAttribute);
 
             Type resolvedType = targetType;
-            foreach (ISequenceTypeResolutionParameter typeResolutionParameter in typeResolutionParameters.Where(trp => trp is ISequenceTypeResolutionParameter).Cast<ISequenceTypeResolutionParameter>())
+            foreach (ITypeResolutionParameter parameter in typeResolutionParameters)
             {
+                if (!(parameter is ISequenceTypeResolutionParameter typeResolutionParameter))
+                {
+                    continue;
+                }
+
                 // If we're considering the same type again, or the type would be a step backwards, then don't bother checking further.
                 if ((typeResolutionParameter.Target == resolvedType) ||
                     resolvedType.IsSubclassOf(typeResolutionParameter.Target) ||
@@ -54,14 +57,14 @@ namespace ImpossibleOdds.Serialization
                 int index = (typeResolutionParameter.IndexOverride < 0) ? TypeResolutionIndex : typeResolutionParameter.IndexOverride;
 
                 // Check that the index is valid in the source data.
-                if ((sourceData.Count >= index) || (sourceData[index] == null))
+                if ((index >= sourceData.Count) || (sourceData[index] == null))
                 {
                     continue;
                 }
 
                 // Process the value on the attribute and try to match it with the entry in the source data.
                 object processedValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
-                processedValue = sourceCollectionInfo.PostProcessValue(Serializer.Serialize(processedValue, definition));
+                processedValue = sourceCollectionInfo.PostProcessValue(Serializer.Serialize(processedValue, context), context.Definition.FormatProvider);
 
                 if (!Equals(sourceData[index], processedValue))
                 {
@@ -74,44 +77,50 @@ namespace ImpossibleOdds.Serialization
             // If a different type was found other than the original, then attempt to search further.
             if (targetType != resolvedType)
             {
-                resolvedType = FindTypeInSourceData(resolvedType, sourceData, definition);
+                resolvedType = FindTypeInSourceData(resolvedType, sourceData, context);
             }
 
             return resolvedType;
         }
 
         /// <inheritdoc />
-        public void InsertTypeInData(Type sourceType, IList serializedData, ISerializationDefinition definition)
+        public void InsertTypeInData(Type sourceType, IList serializedData, in SerializationContext context)
         {
             sourceType.ThrowIfNull(nameof(sourceType));
             serializedData.ThrowIfNull(nameof(serializedData));
-            definition.ThrowIfNull(nameof(definition));
 
             ListCollectionTypeInfo collectionInfo = SerializationUtilities.GetCollectionTypeInfo(serializedData);
             ITypeResolutionParameter[] typeResolutionParameters = SerializationUtilities.GetTypeMap(sourceType).GetTypeResolutionParameters(TypeResolutionAttribute);
+
+            // Most types don't define any type information, so don't create anything for them.
+            if (typeResolutionParameters.Length == 0)
+            {
+                return;
+            }
+
             Dictionary<int, Type> insertedTypeInfo = new Dictionary<int, Type>();
 
-            foreach (ISequenceTypeResolutionParameter typeResolutionParameter in typeResolutionParameters.Where(trp => trp is ISequenceTypeResolutionParameter).Cast<ISequenceTypeResolutionParameter>())
+            foreach (ITypeResolutionParameter parameter in typeResolutionParameters)
             {
-                if (!typeResolutionParameter.Target.IsAssignableFrom(sourceType))
+                if (!(parameter is ISequenceTypeResolutionParameter typeResolutionParameter) || !typeResolutionParameter.Target.IsAssignableFrom(sourceType))
                 {
                     continue;
                 }
 
                 int index = (typeResolutionParameter.IndexOverride < 0) ? TypeResolutionIndex : typeResolutionParameter.IndexOverride;
 
-                // If the information was already present before this function added the type information, then the type information
-                // is assumed to be part of the object's serialized data already. If it was added by this function, then it should check
-                // that the information from the most basic type available is used.
+                // If the information was already present before this function added the type information,
+                // then the type information is assumed to be part of the object's serialized data already and won't be modified.
+                // If it was added by this function, then it should check that the type information of the most closely related type is used.
                 if ((!insertedTypeInfo.ContainsKey(index) && (serializedData[index] != null)) ||
-                    (insertedTypeInfo.ContainsKey(index) && insertedTypeInfo[index].IsAssignableFrom(typeResolutionParameter.Target)))
+                    (insertedTypeInfo.ContainsKey(index) && !insertedTypeInfo[index].IsAssignableFrom(typeResolutionParameter.Target)))
                 {
                     continue;
                 }
 
                 object typeValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
-                typeValue = Serializer.Serialize(typeValue, definition);
-                SerializationUtilities.InsertInList(serializedData, collectionInfo, index, typeValue);
+                typeValue = Serializer.Serialize(typeValue, context);
+                SerializationUtilities.InsertInList(serializedData, collectionInfo, index, typeValue, context.Definition.FormatProvider);
                 insertedTypeInfo[index] = typeResolutionParameter.Target;
             }
         }

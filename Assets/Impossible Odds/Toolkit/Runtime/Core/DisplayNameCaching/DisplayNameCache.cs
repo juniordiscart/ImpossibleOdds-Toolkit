@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Reflection;
 using ImpossibleOdds.ReflectionCaching;
 
@@ -8,48 +9,47 @@ namespace ImpossibleOdds
 	/// <summary>
 	/// Caching system for enum display names.
 	/// </summary>
-	internal class DisplayNameCache : IReflectionMap
+	internal static class DisplayNameCache
 	{
-		internal static readonly ConcurrentDictionary<Type, DisplayNameCache> cache = new ConcurrentDictionary<Type, DisplayNameCache>();
+		private static readonly ConcurrentDictionary<Type, Dictionary<Enum, DisplayNameAttribute>> Cache = new ConcurrentDictionary<Type, Dictionary<Enum, DisplayNameAttribute>>();
 
 		internal static DisplayNameAttribute GetAttributeFromEnum(Enum e)
 		{
+			e.ThrowIfNull(nameof(e));
+
 			Type enumType = e.GetType();
-			if (!cache.ContainsKey(enumType))
+			if (!Cache.TryGetValue(enumType, out Dictionary<Enum, DisplayNameAttribute> displayNames))
 			{
-				cache.TryAdd(enumType, new DisplayNameCache(enumType));
+				displayNames = Cache.GetOrAdd(enumType, FindDisplayNames(enumType));
 			}
 
-			return cache[enumType][e];
+			return displayNames.TryGetValue(e, out DisplayNameAttribute attribute) ? attribute : null;
 		}
 
-		private readonly ConcurrentDictionary<Enum, DisplayNameCacheEntry> displayNameFields = null;
-
-		public DisplayNameCache(Type type)
+		internal static void Clear()
 		{
-			type.ThrowIfNull(nameof(type));
+			Cache.Clear();
+		}
 
-			if (!type.IsEnum)
+		private static Dictionary<Enum, DisplayNameAttribute> FindDisplayNames(Type enumType)
+		{
+			if (!enumType.IsEnum)
 			{
-				throw new ReflectionCachingException("The provided type {0} is not an enum.", type.Name);
+				throw new ReflectionCachingException($"The provided type {enumType.Name} is not an enum.");
 			}
 
-			this.Type = type;
-
-			displayNameFields = new ConcurrentDictionary<Enum, DisplayNameCacheEntry>();
-			foreach (Enum enumValue in Enum.GetValues(type))
+			// The dictionary is only read from once it is cached, which is safe across threads.
+			Dictionary<Enum, DisplayNameAttribute> displayNames = new Dictionary<Enum, DisplayNameAttribute>();
+			foreach (Enum enumValue in Enum.GetValues(enumType))
 			{
-				FieldInfo enumField = type.GetField(enumValue.ToString());
-				if (Attribute.IsDefined(enumField, typeof(DisplayNameAttribute)))
+				DisplayNameAttribute attribute = enumType.GetField(enumValue.ToString())?.GetCustomAttribute<DisplayNameAttribute>();
+				if (attribute != null)
 				{
-					displayNameFields.TryAdd(enumValue, new DisplayNameCacheEntry(enumField, enumField.GetCustomAttribute<DisplayNameAttribute>()));
+					displayNames[enumValue] = attribute;
 				}
 			}
+
+			return displayNames;
 		}
-
-		/// <inheritdoc />
-		public Type Type { get; }
-
-		public DisplayNameAttribute this[Enum enumValue] => displayNameFields.ContainsKey(enumValue) ? displayNameFields[enumValue].Attribute : null;
 	}
 }

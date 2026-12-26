@@ -11,7 +11,7 @@ namespace ImpossibleOdds.Http
 		{
 			if (!typeof(IHttpResponse).IsAssignableFrom(responseType))
 			{
-				throw new HttpException("Type {0} does not implement interface {1}.", responseType.Name, nameof(IHttpResponse));
+				throw new HttpException($"Type {responseType.Name} does not implement interface {nameof(IHttpResponse)}.");
 			}
 		}
 	}

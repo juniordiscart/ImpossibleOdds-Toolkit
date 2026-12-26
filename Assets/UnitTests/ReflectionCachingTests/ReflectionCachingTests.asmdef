@@ -1,0 +1,28 @@
+{
+    "name": "ReflectionCachingTests",
+    "rootNamespace": "",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "ImpossibleOdds.Core",
+        "ImpossibleOdds.Serialization",
+        "ImpossibleOdds.Json",
+        "ImpossibleOdds.Xml",
+        "ImpossibleOdds.DependencyInjection"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

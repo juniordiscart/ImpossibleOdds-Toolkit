@@ -13,7 +13,7 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            GuidProcessor processor = new GuidProcessor(sd);
+            GuidProcessor processor = new GuidProcessor();
 
             Guid guid = Guid.NewGuid();
             string guidStr = guid.ToString();
@@ -22,7 +22,7 @@ namespace Tests
             List<object> onlyGuidTestData = new List<object>() { guid };
             List<object> allButGuidTestData = new List<object>() { null, string.Empty, " ", 101, guidStr };
 
-            GenericSerializationProcessorTester<GuidProcessor>.CanSerializeTest(processor, supportedTypes, new List<CanSerializeTestData>()
+            GenericSerializationProcessorTester<GuidProcessor>.CanSerializeTest(processor.CanSerialize, sd, supportedTypes, new List<CanSerializeTestData>()
             {
                 new CanSerializeTestData
                 {
@@ -54,12 +54,12 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            GuidProcessor processor = new GuidProcessor(sd);
+            GuidProcessor processor = new GuidProcessor();
 
             Guid guid = Guid.NewGuid();
             string guidStr = guid.ToString();
 
-            GenericDeserializationProcessorTester<GuidProcessor>.CanDeserializeTest(processor, new List<CanDeserializeTestData>()
+            GenericDeserializationProcessorTester<GuidProcessor>.CanDeserializeTest(processor.CanDeserialize, sd, new List<CanDeserializeTestData>()
             {
                 new CanDeserializeTestData()
                 {
@@ -91,12 +91,12 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            GuidProcessor processor = new GuidProcessor(sd);
+            GuidProcessor processor = new GuidProcessor();
 
             Guid guid = Guid.NewGuid();
             string guidStr = guid.ToString();
 
-            GenericSerializationProcessorTester<GuidProcessor>.SerializeTest(processor, supportedTypes, new List<SerializeTestData>()
+            GenericSerializationProcessorTester<GuidProcessor>.SerializeTest(processor, sd, supportedTypes, new List<SerializeTestData>()
             {
                 new SerializeTestData()
                 {
@@ -167,9 +167,9 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            GuidProcessor processor = new GuidProcessor(sd);
+            GuidProcessor processor = new GuidProcessor();
 
-            GenericDeserializationProcessorTester<GuidProcessor>.DeserializeTests(processor, new List<DeserializeTestData>()
+            GenericDeserializationProcessorTester<GuidProcessor>.DeserializeTests(processor, sd, new List<DeserializeTestData>()
             {
                 new DeserializeTestData()
                 {

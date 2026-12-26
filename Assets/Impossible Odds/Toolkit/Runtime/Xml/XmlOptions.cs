@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace ImpossibleOdds.Xml
 {
-	public class XmlOptions
+	public sealed class XmlOptions
 	{
 		/// <summary>
 		/// Enable/disable whether the output should waste as little space as possible.

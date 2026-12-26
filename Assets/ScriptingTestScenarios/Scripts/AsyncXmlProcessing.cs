@@ -37,7 +37,7 @@ public class AsyncXmlProcessing : MonoBehaviour
 
 		for (int i = 0; i < xmlAssets.Count; ++i)
 		{
-			Log.Info("Reserialized asset asynchronously:\n{0}", serializationTasks[i].Result);
+			Log.Info($"Reserialized asset asynchronously:\n{serializationTasks[i].Result}");
 		}
 	}
 }

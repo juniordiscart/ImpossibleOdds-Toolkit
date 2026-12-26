@@ -21,7 +21,15 @@ namespace ImpossibleOdds.Photon.WebRpc
 		public string DebugMessage { get; private set; }
 
 		/// <inheritdoc />
-		public bool IsDone => Response != null;
+		public bool IsDone => (Response != null) || IsStopped || IsTimedOut;
+
+		/// <inheritdoc />
+		public bool IsStopped { get; private set; }
+
+		/// <summary>
+		/// True when no response was received within the messenger's timeout. The response is null in that case.
+		/// </summary>
+		public bool IsTimedOut { get; private set; }
 
 		/// <inheritdoc />
 		public object Current => null;
@@ -63,6 +71,28 @@ namespace ImpossibleOdds.Photon.WebRpc
 
 			Response = response;
 			DebugMessage = debugMessage;
+		}
+
+		/// <summary>
+		/// Marks the handle as stopped, so that anything waiting on it can continue.
+		/// </summary>
+		internal void MarkStopped()
+		{
+			if (!IsDone)
+			{
+				IsStopped = true;
+			}
+		}
+
+		/// <summary>
+		/// Marks the handle as timed out, so that anything waiting on it can continue.
+		/// </summary>
+		internal void MarkTimedOut()
+		{
+			if (!IsDone)
+			{
+				IsTimedOut = true;
+			}
 		}
 	}
 }

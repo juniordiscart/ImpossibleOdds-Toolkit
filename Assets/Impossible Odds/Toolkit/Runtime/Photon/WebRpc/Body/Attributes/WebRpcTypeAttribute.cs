@@ -4,7 +4,7 @@ using ImpossibleOdds.Serialization;
 namespace ImpossibleOdds.Photon.WebRpc
 {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct, AllowMultiple = true)]
-	public class WebRpcTypeAttribute : Attribute, ILookupTypeResolutionParameter
+	public sealed class WebRpcTypeAttribute : Attribute, ILookupTypeResolutionParameter
 	{
 		/// <inheritdoc />
 		public Type Target { get; }

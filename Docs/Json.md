@@ -9,6 +9,8 @@ This tool aims to provide simplicity along with extra control when necessary. So
 * Additional control over which members are saved and under what name.
 * Save type information and keep the inheritance chain intact.
 * Convenient callbacks when an object is being processed.
+* Strict and safe reading of JSON data, following the [RFC 8259][Rfc8259] standard.
+* (De)serialize in the background, with support for cancellation.
 
 The JSON tool described here is all available in the `ImpossibleOdds.Json` namespace for you to include in your scripts.
 
@@ -42,7 +44,7 @@ public class VeterinaryAppointment
 }
 ```
 
-**Note**: when serializing your object as a JSON array, keep in mind that the index is shared across the inheritance chain. If your base class defines indices 0, 1, and 2 to be used, your child classes should start counting from 3, unless you whish to override their values.
+**Note**: when serializing your object as a JSON array, keep in mind that the index is shared across the inheritance chain. If your base class defines indices 0, 1, and 2 to be used, your child classes should start counting from 3, unless you wish to override their values.
 
 ### Type Information
 
@@ -88,9 +90,9 @@ A possible output for a list of animals:
 
 **Note**: specifying a custom value for a type requires it to be unique in the context of this inheritance chain (this includes interfaces on which this attribute is defined).
 
-**Another note**: serializing type information is only supported for objects that are serialized as JSON objects. It's currently not supported in this tool to save type information in JSON array objects.
+**Another note**: the `JsonType` attribute is used for objects that are serialized as JSON objects. For objects serialized as JSON arrays, see the [JsonTypeIndex](#type-information-in-json-arrays) attribute below.
 
-As shown in the example above, the key for the type information is set to be `jsi:type`. This default key is defined by the _serialization definition_ which you will come to know more about below. However, sometimes, you may want to alter this key, perhaps because the type information can be inferred from a value already present in the data itself! You can provide a `KeyOverride` and set a custom key value, optionally paired with a custom value.
+As shown in the example above, the key for the type information is set to be `jsi:type`. This default key is defined by the _serialization definition_, and can be changed for all types through its `TypeResolutionKey` property, as described in the [advanced options](#advanced) below. However, sometimes, you may want to alter this key for a single type, perhaps because the type information can be inferred from a value already present in the data itself! You can provide a `KeyOverride` and set a custom key value, optionally paired with a custom value. A `KeyOverride` always takes precedence over the key of the serialization definition.
 
 ```cs
 [JsonEnumString]
@@ -148,6 +150,38 @@ A potential serialized result could be:
 ```
 
 The `Cat` and `Dog` types have a key override defined that refers to a field that contains an enum value which uniquely defines their type. During deserialization, it will use this enum value to determine the actual type of the object.
+
+#### Type Information in JSON Arrays
+
+Objects that are serialized as JSON arrays can save their type information as well, using the `JsonTypeIndex` attribute. It works the same as the `JsonType` attribute, except that the type information is stored at an index in the array rather than under a key. By default, this is the first index (`0`), so your members should start counting from `1`. A different index can be set using its `IndexOverride` property.
+
+```cs
+[JsonArray,
+JsonTypeIndex(typeof(CheckUp)),
+JsonTypeIndex(typeof(Surgery), Value = "OR")]
+public abstract class Treatment
+{
+	[JsonIndex(1)]
+	private DateTime date;
+}
+```
+
+```cs
+[JsonArray]
+public class Surgery : Treatment
+{
+	[JsonIndex(2)]
+	private string procedure;
+}
+```
+
+A serialized `Surgery` could then look like this:
+
+```json
+["OR", "2026-03-14T10:30:00.0000000", "Spaying"]
+```
+
+**Note**: when a member of the object already writes a value at the index of the type information, that value is assumed to be the type information, similar to a key override on the `JsonType` attribute.
 
 ### Enum String Values & Aliases
 
@@ -221,7 +255,7 @@ public abstract class Animal
 
 ## Serialization
 
-When your objects are decorated with the proper attributes, they are ready to be serialized to the JSON data format. Simply use the `Serialize` method (or one of its many overloads) on the static `JsonProcessor` class:
+When your objects are decorated with the proper attributes, they are ready to be serialized to the JSON data format. Simply use the `Serialize` method on the static `JsonProcessor` class. Next to returning the result as a string, it has overloads to write the result to a `StringBuilder` or `TextWriter` directly:
 
 ```cs
 public class Veterinary
@@ -238,13 +272,13 @@ public class Veterinary
 
 ### Formatting
 
-The above JSON processor methods both have another variant where you can provide them with a `JsonOptions` object that allows to exert a small bit control over the way the JSON output is formatted.
+All of the JSON processor methods accept an optional `JsonOptions` object that allows you to exert a small bit of control over the way the JSON output is formatted.
 
 ```cs
 public class Veterinary
 {
 	private AnimalRegister animals = null;
-	private JsonOption jsonOptions = null;
+	private JsonOptions jsonOptions = null;
 
 	public Veterinary()
 	{
@@ -261,6 +295,17 @@ public class Veterinary
 }
 ```
 
+By default, the output is compact and the `/` character is escaped.
+
+#### Maximum Depth
+
+The `MaxDepth` property of the `JsonOptions` limits how deeply JSON arrays and objects can be nested, both when writing and reading JSON data. It is 256 by default. Data that is nested deeper throws a `JsonException`, rather than overflowing the stack, which can't be caught and stops your application. This protects you against malicious or broken data, as well as against object graphs that refer back to themselves.
+
+```cs
+JsonOptions jsonOptions = new JsonOptions();
+jsonOptions.MaxDepth = 64;
+```
+
 #### Advanced
 
 The `JsonOptions` also has a `SerializationDefinition` property to provide a custom serialization definition object which defines which processors and data structures should be used during the data transformation process. When left `null`, the default one will be used.
@@ -269,7 +314,7 @@ The `JsonOptions` also has a `SerializationDefinition` property to provide a cus
 public class Veterinary
 {
 	private AnimalRegister animals = null;
-	private JsonOption jsonOptions = null;
+	private JsonOptions jsonOptions = null;
 
 	public Veterinary()
 	{
@@ -279,7 +324,7 @@ public class Veterinary
 
 		// Set a customized JSON serialization definition.
 		JsonSerializationDefinition customDefinition = new JsonSerializationDefinition();
-		customDefinition.UpdateUnityPrimitiveRepresentation(PrimitiveProcessingMethod.SEQUENCE;);
+		customDefinition.UpdateUnityPrimitiveRepresentation(PrimitiveProcessingMethod.Sequence);
 		jsonOptions.SerializationDefinition = customDefinition;
 	}
 
@@ -293,13 +338,30 @@ public class Veterinary
 
 Some advantages of providing a custom serialization definition is, for example, when you wish to change the default key for saving type information, or if you would like that Unity-specific types (`Vector3`, `Color`, etc.) are serialized in a different way.
 
+The key under which type information is saved, `jsi:type` by default, is set using the `TypeResolutionKey` property of the serialization definition. It applies to every `JsonType` attribute that doesn't set its own `KeyOverride`, both when serializing and deserializing. Null or empty keys aren't accepted.
+
+```cs
+JsonSerializationDefinition customDefinition = new JsonSerializationDefinition();
+customDefinition.TypeResolutionKey = "$type";
+
+JsonOptions jsonOptions = new JsonOptions();
+jsonOptions.SerializationDefinition = customDefinition;
+
+// Type information is now saved as, e.g. "$type": "Dog".
+string json = JsonProcessor.Serialize(animals, jsonOptions);
+```
+
+Keep in mind that data serialized with one key can only have its type information resolved when it's deserialized with the same key.
+
+**Note**: changing the `TypeResolutionKey` while data is being (de)serialized with the same serialization definition, e.g. on another thread, can have unexpected results: part of the data may be processed with the old key and part with the new one. Set the key before the definition is used, or use a separate definition for each key.
+
 Please check out the [Serialization][AdvancedSerialization] documentation for more information about custom serialization definitions.
 
 ## Deserialization
 
 Deserializing your data is (almost) as easy as serializing it. However, depending on whether you know beforehand what data you're about to process, the received result may differ.
 
-If you don't know beforehand what the JSON data represents, you can deserialize it, and it will return you a generic data structure (most likely a `List` or `Dictionary`, depending on the JSON data) for you to search through, or further process in a way you see fit.
+If you don't know beforehand what the JSON data represents, you can deserialize it, and it will return you a generic data structure for you to search through, or further process in a way you see fit. JSON objects become a `Dictionary<string, object>` and JSON arrays a `List<object>`. Whole numbers are returned as an `int`, `long` or `ulong`, whichever is the smallest to hold them, and numbers with a fraction or exponent as a `double`. Strings, booleans and `null` are returned as is.
 
 ```cs
 public class Veterinary
@@ -327,6 +389,99 @@ public class Veterinary
 
 **Note**: the given target type is allowed to be a base class, or even an abstract class or interface, provided that it has the right type information available for it to be able to create an instance of the expected result. See the [Type Information](#type-information) section for more details.
 
+You can also apply the JSON data to an object you already have. In that case, only the members defined by that object are read from the data, and everything else is skipped:
+
+```cs
+public class Veterinary
+{
+	private AnimalRegister animals = new AnimalRegister();
+
+	public void LoadAnimalRegister(string path)
+	{
+		JsonProcessor.Deserialize(animals, File.ReadAllText(path));
+	}
+}
+```
+
+All of these methods also have an overload that reads from a `TextReader` instead of a string.
+
+### Strict Reading
+
+The JSON data is read strictly according to the [RFC 8259][Rfc8259] standard. Data that doesn't follow it throws a `JsonException`, rather than being guessed at. This includes, among others:
+
+* Comments, trailing commas, single-quoted strings, and unescaped control characters in strings.
+* Values that are not part of JSON, such as `NaN` or `Infinity`, and numbers with leading zeros.
+* Empty data, or anything else than whitespace after the JSON value.
+* The same key being present more than once in a JSON object.
+
+When the data is valid JSON, but doesn't fit the target type, the deserialization fails with an exception as well. For example, a number with a fraction can't be stored in an integer member, and a number that is too large for the member's type is never cut off.
+
+## Data Types
+
+Next to your own objects, a set of common types is supported out of the box. Some of them come with a few details worth knowing:
+
+* `float` and `double` values are written with the fewest digits that read back to the exact same value, independent of the culture of the device. JSON has no representation for `NaN` or infinite values, so these throw a `JsonException` when serialized.
+* `DateTime` values are written in the ISO 8601 round-trip format, e.g. `"2026-03-14T10:30:00.0000000Z"`. Data written in the previous format can still be read.
+* `Version` values are written in full, e.g. `"1.2.3.4"`.
+* `Guid` and `decimal` values are written as strings.
+* Nullable values, e.g. `int?`, are written as their value, or `null` when they have none.
+* Unity types, such as `Vector3`, `Quaternion` and `Color`, are written as JSON objects by default, e.g. `{"x":1,"y":2,"z":3}`. See the [Advanced](#advanced) section to have them written as JSON arrays instead.
+
+## Errors
+
+When something goes wrong, a `JsonException` is thrown in most cases. When one of your objects can't be serialized, the exception that caused it is kept as its `InnerException`, so that you can see where the failure came from. When the data can't be applied to your objects during deserialization, the exception of the serialization system, e.g. a `SerializationException` for a missing [required value](#required-values), is thrown as is.
+
+## Async Processing
+
+Large amounts of data may take a while to process. Each of the `Serialize` and `Deserialize` methods has an async counterpart, `SerializeAsync` and `DeserializeAsync`, which does the work on a background thread and returns a `Task`. They optionally accept a `CancellationToken` to stop the work early. When cancelled, the work stops at the next value and the returned task is cancelled.
+
+```cs
+public class Veterinary
+{
+	private AnimalRegister animals = null;
+	private CancellationTokenSource cancellationSource = null;
+
+	public async Task SaveAnimalRegisterAsync(string path)
+	{
+		cancellationSource = new CancellationTokenSource();
+
+		try
+		{
+			string jsonResult = await JsonProcessor.SerializeAsync(animals, null, cancellationSource.Token);
+			File.WriteAllText(path, jsonResult);
+		}
+		catch (OperationCanceledException)
+		{
+			Log.Info($"Saving the animal register to {path} was cancelled.");
+		}
+	}
+
+	public void CancelSaving()
+	{
+		cancellationSource?.Cancel();
+	}
+}
+```
+
+**Note**: the work, including any [callbacks](#callbacks) on your objects, runs on a background thread. These must therefore not use Unity APIs that only work on the main thread. Also, don't change the objects you passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+
+## Parallel Processing
+
+Large collections and objects with many members can be processed in parallel, spreading the work over multiple threads. This is disabled by default. It can be enabled for the default serialization definition using the `JsonProcessor.ParallelProcessingEnabled` property, or for a custom one by creating it with parallel processing enabled:
+
+```cs
+// For the default serialization definition.
+JsonProcessor.ParallelProcessingEnabled = true;
+
+// For a custom serialization definition.
+JsonOptions jsonOptions = new JsonOptions();
+jsonOptions.SerializationDefinition = new JsonSerializationDefinition(true);
+```
+
+The result is the same as without parallel processing, the order of the values is kept. Only collections and objects with enough values (64 or more) are processed in parallel, and nested ones are not split up further.
+
+**Note**: just like in the [async](#async-processing) case, the [callbacks](#callbacks) on your objects may be called from a background thread when parallel processing is enabled. Also, the gain depends heavily on your data and platform: work that allocates a lot of memory, like (de)serializing many small objects, may even be slower when run in parallel in the Unity Editor. Measure before enabling it.
+
 ## Callbacks
 
 During the JSON (de)serialization process, objects can request to be notified when they will be (de)serialized, or when that process is done. This can help in case an object needs something done before it is being processed, e.g. pre-process or transform some data. These callbacks can be defined on methods of the target object by using the following attributes:
@@ -343,30 +498,30 @@ public abstract class Animal
 	[OnJsonSerializing]
 	private void OnSerializing()
 	{
-		Log.Info("Serializing animal of type {0} with name {1}.", this.GetType().Name, Name);
+		Log.Info($"Serializing animal of type {this.GetType().Name} with name {name}.");
 	}
 
 	[OnJsonSerialized]
 	private void OnSerialized()
 	{
-		Log.Info("Serialized animal of type {0} with name {1}.", this.GetType().Name, Name);
+		Log.Info($"Serialized animal of type {this.GetType().Name} with name {name}.");
 	}
 
 	[OnJsonDeserializing]
 	private void OnDeserializing()
 	{
-		Log.Info("Deserializing animal of type {0}. No name is available yet.", this.GetType().Name);
+		Log.Info($"Deserializing animal of type {this.GetType().Name}. No name is available yet.");
 	}
 
 	[OnJsonDeserialized]
 	private void OnDeserialized()
 	{
-		Log.Info("Deserialized animal of type {0} with name {1}.", this.GetType().Name, Name);
+		Log.Info($"Deserialized animal of type {this.GetType().Name} with name {name}.");
 	}
 }
 ```
 
-Each of these callbacks may accept a single parameter that is of type `IProcessor` (see the [Advanced Serialization][AdvancedSerialization] topic for more information). It basically functions as a serialization context object that is currently processing your data.
+Each of these callbacks may accept parameters. A parameter of type `IProcessor` receives the data processor that is currently processing your object (see the [Advanced Serialization][AdvancedSerialization] topic for more information). A parameter of type `IDictionary` (or `IList` for objects serialized as JSON arrays) receives the data structure your object is being serialized to or deserialized from. Any other parameter receives its default value.
 
 ## Example
 
@@ -425,25 +580,25 @@ public abstract class Animal
 	[OnJsonSerializing]
 	private void OnSerializing()
 	{
-		Log.Info("Serializing animal of type {0} with name {1}.", this.GetType().Name, Name);
+		Log.Info($"Serializing animal of type {this.GetType().Name} with name {name}.");
 	}
 
 	[OnJsonSerialized]
 	private void OnSerialized()
 	{
-		Log.Info("Serialized animal of type {0} with name {1}.", this.GetType().Name, Name);
+		Log.Info($"Serialized animal of type {this.GetType().Name} with name {name}.");
 	}
 
 	[OnJsonDeserializing]
 	private void OnDeserializing()
 	{
-		Log.Info("Deserializing animal of type {0}. No name is available yet.", this.GetType().Name);
+		Log.Info($"Deserializing animal of type {this.GetType().Name}. No name is available yet.");
 	}
 
 	[OnJsonDeserialized]
 	private void OnDeserialized()
 	{
-		Log.Info("Deserialized animal of type {0} with name {1}.", this.GetType().Name, Name);
+		Log.Info($"Deserialized animal of type {this.GetType().Name} with name {name}.");
 	}
 }
 ```
@@ -491,7 +646,7 @@ public class AnimalRegister
 public class Veterinary
 {
 	private AnimalRegister animals = null;
-	private JsonOption jsonOptions = null;
+	private JsonOptions jsonOptions = null;
 
 	public Veterinary()
 	{
@@ -516,3 +671,4 @@ Check out the JSON sample scene to see this tool in action!
 
 [Logo]: ./Images/ImpossibleOddsLogo.png
 [AdvancedSerialization]: ./Serialization.md
+[Rfc8259]: https://www.rfc-editor.org/rfc/rfc8259

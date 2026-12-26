@@ -29,12 +29,12 @@
 		{
 			if (inputManager == null)
 			{
-				Log.Error("No instance of {0} has been given. Character will not be able to move around.", typeof(IInputManager).Name);
+				Log.Error($"No instance of {typeof(IInputManager).Name} has been given. Character will not be able to move around.");
 			}
 
 			if (settings == null)
 			{
-				Log.Error("No instance of {0} has been given. Character will not be able to move around.", typeof(CharacterSettings).Name);
+				Log.Error($"No instance of {typeof(CharacterSettings).Name} has been given. Character will not be able to move around.");
 			}
 		}
 

@@ -27,8 +27,6 @@ namespace ImpossibleOdds.Serialization.Processors
 
         public bool SupportsEnumAlias => AliasFeature != null;
 
-        public ISerializationDefinition Definition { get; }
-
         /// <summary>
         /// The enum alias feature to determine string-based representations of enum definitions.
         /// </summary>
@@ -48,41 +46,61 @@ namespace ImpossibleOdds.Serialization.Processors
             }
         }
 
-        public EnumProcessor(ISerializationDefinition definition)
+        /// <inheritdoc />
+        public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
         {
-            definition.ThrowIfNull(nameof(definition));
-            Definition = definition;
+            if (!CanSerialize(objectToSerialize, context.Definition))
+            {
+                result = null;
+                return false;
+            }
+
+            result = Serialize(objectToSerialize, context);
+            return true;
         }
 
-        /// <inheritdoc />
-        public virtual object Serialize(object objectToSerialize)
+        /// <summary>
+        /// Serialize the object, which this processor accepts.
+        /// </summary>
+        protected virtual object Serialize(object objectToSerialize, in SerializationContext context)
         {
-            this.ThrowIfCantSerialize(objectToSerialize);
-
             Type sourceType = objectToSerialize.GetType();
             EnumSerializationReflectionMap typeCache = GetEnumTypeCache(sourceType);
 
             try
             {
-                if (SupportsEnumAlias && typeCache.PrefersStringBasedRepresentation(AliasFeature) && Definition.SupportedTypes.Contains(typeof(string)))
+                if (SupportsEnumAlias && typeCache.PrefersStringBasedRepresentation(AliasFeature) && context.Definition.SupportedTypes.Contains(typeof(string)))
                 {
                     return typeCache.GetStringRepresentationFor(objectToSerialize as Enum, AliasFeature, Format);
                 }
 
                 // Exceptions may be triggered if the underlying value of the enum is not supported.
-                return Serializer.Serialize(Convert.ChangeType(objectToSerialize, Enum.GetUnderlyingType(sourceType)), Definition);
+                return Serializer.Serialize(Convert.ChangeType(objectToSerialize, Enum.GetUnderlyingType(sourceType)), context);
             }
-            catch (Exception e)
+            catch (Exception e) when (e is not OperationCanceledException)
             {
                 throw new SerializationException($"Failed to serialize an enum value of type {sourceType.Name} to its underlying type of {Enum.GetUnderlyingType(sourceType).Name}", e);
             }
         }
 
         /// <inheritdoc />
-        public virtual object Deserialize(Type targetType, object dataToDeserialize)
+        public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
         {
-            this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
+            if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
+            {
+                result = null;
+                return false;
+            }
 
+            result = Deserialize(targetType, dataToDeserialize, context);
+            return true;
+        }
+
+        /// <summary>
+        /// Deserialize the data to a new instance of the target type, which this processor accepts.
+        /// </summary>
+        protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
+        {
             // If the data is an integral numeric value, try to convert it to a valid value of the enum.
             if (SerializationUtilities.IsNumericIntegralType(dataToDeserialize.GetType()) || (dataToDeserialize is Enum))
             {
@@ -102,16 +120,23 @@ namespace ImpossibleOdds.Serialization.Processors
             }
         }
 
-        /// <inheritdoc />
-        public virtual bool CanSerialize(object objectToSerialize)
+        /// <summary>
+        /// Does this processor accept the object to serialize?
+        /// </summary>
+        public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
         {
+            definition.ThrowIfNull(nameof(definition));
+
             return (objectToSerialize != null) && objectToSerialize.GetType().IsEnum;
         }
 
-        /// <inheritdoc />
-        public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+        /// <summary>
+        /// Does this processor accept the data to deserialize to the target type?
+        /// </summary>
+        public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
         {
             targetType.ThrowIfNull(nameof(targetType));
+            definition.ThrowIfNull(nameof(definition));
 
             return
                 targetType.IsEnum &&

@@ -6,8 +6,8 @@ namespace ImpossibleOdds.Serialization.Processors
 {
 	public class Vector2IntSequenceProcessor : UnityPrimitiveSequenceProcessor<Vector2Int>
 	{
-		public Vector2IntSequenceProcessor(ISerializationDefinition definition, ISequenceSerializationConfiguration configuration)
-		: base(definition, configuration)
+		public Vector2IntSequenceProcessor(ISequenceSerializationConfiguration configuration)
+		: base(configuration)
 		{ }
 
 		public override int Size => 2;
@@ -19,11 +19,11 @@ namespace ImpossibleOdds.Serialization.Processors
 				Convert.ToInt32(sequenceData[1]));
 		}
 
-		protected override IList Serialize(Vector2Int value)
+		protected override IList Serialize(Vector2Int value, in SerializationContext context)
 		{
 			IList result = Configuration.CreateSequenceInstance(Size);
-			result.Add(Serializer.Serialize(value.x, Definition));
-			result.Add(Serializer.Serialize(value.y, Definition));
+			result.Add(Serializer.Serialize(value.x, context));
+			result.Add(Serializer.Serialize(value.y, context));
 			return result;
 		}
 	}
@@ -32,8 +32,8 @@ namespace ImpossibleOdds.Serialization.Processors
 	{
 		private static readonly string[] XY = { "x", "y" };
 
-		public Vector2IntLookupProcessor(ISerializationDefinition definition, ILookupSerializationConfiguration configuration)
-		: base(definition, configuration)
+		public Vector2IntLookupProcessor(ILookupSerializationConfiguration configuration)
+		: base(configuration)
 		{ }
 
 		public override string[] Keys => XY;
@@ -45,19 +45,19 @@ namespace ImpossibleOdds.Serialization.Processors
 				Convert.ToInt32(lookupData[XY[1]]));
 		}
 
-		protected override IDictionary Serialize(Vector2Int value)
+		protected override IDictionary Serialize(Vector2Int value, in SerializationContext context)
 		{
 			IDictionary result = Configuration.CreateLookupInstance(2);
-			result.Add(Serializer.Serialize(XY[0], Definition), Serializer.Serialize(value.x, Definition));
-			result.Add(Serializer.Serialize(XY[1], Definition), Serializer.Serialize(value.y, Definition));
+			result.Add(Serializer.Serialize(XY[0], context), Serializer.Serialize(value.x, context));
+			result.Add(Serializer.Serialize(XY[1], context), Serializer.Serialize(value.y, context));
 			return result;
 		}
 	}
 
 	public class Vector2IntProcessor : UnityPrimitiveSwitchProcessor<Vector2IntSequenceProcessor, Vector2IntLookupProcessor, Vector2Int>
 	{
-		public Vector2IntProcessor(ISerializationDefinition definition, ISequenceSerializationConfiguration sequenceConfiguration, ILookupSerializationConfiguration lookupConfiguration, PrimitiveProcessingMethod preferredProcessingMethod)
-		: this(new Vector2IntSequenceProcessor(definition, sequenceConfiguration), new Vector2IntLookupProcessor(definition, lookupConfiguration), preferredProcessingMethod)
+		public Vector2IntProcessor(ISequenceSerializationConfiguration sequenceConfiguration, ILookupSerializationConfiguration lookupConfiguration, PrimitiveProcessingMethod preferredProcessingMethod)
+		: this(new Vector2IntSequenceProcessor(sequenceConfiguration), new Vector2IntLookupProcessor(lookupConfiguration), preferredProcessingMethod)
 		{ }
 
 		public Vector2IntProcessor(Vector2IntSequenceProcessor sequenceProcessor, Vector2IntLookupProcessor lookupProcessor, PrimitiveProcessingMethod preferredProcessingMethod)

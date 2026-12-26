@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -6,11 +6,16 @@ namespace ImpossibleOdds.Runnables
 {
 	public class SceneRunner : Runner
 	{
-		private static readonly ConcurrentDictionary<Scene, SceneRunner> SceneRunners = new ConcurrentDictionary<Scene, SceneRunner>();
+		private static readonly Dictionary<Scene, SceneRunner> SceneRunners = new Dictionary<Scene, SceneRunner>();
+
+		private Scene registeredScene = default;
+		private bool isRegistered = false;
 
 		/// <summary>
 		/// Get the runner that is associated with the currently active scene.
 		/// If no runner is available for the current scene, one is created and registered.
+		/// A runner can only be created in Play Mode, and not while the application is quitting:
+		/// use <see cref="Exists"/> when unregistering during shutdown.
 		/// </summary>
 		public static SceneRunner Get => GetRunnerForScene(SceneManager.GetActiveScene());
 
@@ -29,7 +34,7 @@ namespace ImpossibleOdds.Runnables
 		{
 			if (!scene.IsValid())
 			{
-				throw new RunnablesException("Couldn't search a {0} for scene {1} because it is invalid.", nameof(SceneRunner), scene.name);
+				throw new RunnablesException($"Couldn't search a {nameof(SceneRunner)} for scene {scene.name} because it is invalid.");
 			}
 
 			if (SceneRunners.TryGetValue(scene, out SceneRunner runner))
@@ -40,22 +45,20 @@ namespace ImpossibleOdds.Runnables
 			{
 				if (!scene.isLoaded)
 				{
-					throw new RunnablesException("Couldn't search a {0} for scene {1} because it isn't loaded.", nameof(SceneRunner), scene.name);
+					throw new RunnablesException($"Couldn't search a {nameof(SceneRunner)} for scene {scene.name} because it isn't loaded.");
 				}
 
-				return SceneRunners.GetOrAdd(scene, delegate (Scene s)
+				RunnerLifetime.ThrowIfCannotCreate(nameof(SceneRunner));
+
+				// Move the object to the requested scene before adding the runner,
+				// so that the runner registers itself for that scene when it awakes.
+				GameObject sceneRunnerObj = new GameObject($"{nameof(SceneRunner)}_{scene.name}");
+				if (sceneRunnerObj.scene != scene)
 				{
-					GameObject sceneRunnerObj = new GameObject($"{nameof(SceneRunner)}_{scene.name}");
-					SceneRunner sceneRunner = sceneRunnerObj.AddComponent<SceneRunner>();
+					SceneManager.MoveGameObjectToScene(sceneRunnerObj, scene);
+				}
 
-					// Move the object to the requested scene, if necessary
-					if (sceneRunnerObj.scene != scene)
-					{
-						SceneManager.MoveGameObjectToScene(sceneRunnerObj, scene);
-					}
-
-					return sceneRunner;
-				});
+				return sceneRunnerObj.AddComponent<SceneRunner>();
 			}
 
 		}
@@ -76,17 +79,33 @@ namespace ImpossibleOdds.Runnables
 
 			if (!scene.IsValid())
 			{
-				throw new RunnablesException("Cannot register a {0} for scene {1} because it is invalid.", nameof(SceneRunner), scene.name);
+				throw new RunnablesException($"Cannot register a {nameof(SceneRunner)} for scene {scene.name} because it is invalid.");
 			}
-			else if (!SceneRunners.TryAdd(scene, runner))
+			else if (SceneRunners.ContainsKey(scene))
 			{
-				throw new RunnablesException("Only one instance of a {0} can be associated with scene {1}.", nameof(SceneRunner), scene.name);
+				throw new RunnablesException($"Only one instance of a {nameof(SceneRunner)} can be associated with scene {scene.name}.");
 			}
+
+			SceneRunners.Add(scene, runner);
+			runner.registeredScene = scene;
+			runner.isRegistered = true;
 		}
 
-		private static void RemoveRunner(Scene scene)
+		private static void RemoveRunner(SceneRunner runner)
 		{
-			SceneRunners.TryRemove(scene, out _);
+			if (!runner.isRegistered)
+			{
+				return;
+			}
+
+			// Only remove the registration when it is this runner's: a duplicate runner never got registered,
+			// and the runner may have moved to another scene since it registered.
+			if (SceneRunners.TryGetValue(runner.registeredScene, out SceneRunner registeredRunner) && ReferenceEquals(registeredRunner, runner))
+			{
+				SceneRunners.Remove(runner.registeredScene);
+			}
+
+			runner.isRegistered = false;
 		}
 
 		private void Awake()
@@ -96,7 +115,7 @@ namespace ImpossibleOdds.Runnables
 
 		private void OnDestroy()
 		{
-			RemoveRunner(gameObject.scene);
+			RemoveRunner(this);
 		}
 	}
 }

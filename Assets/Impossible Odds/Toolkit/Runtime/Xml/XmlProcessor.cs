@@ -1,11 +1,11 @@
 ﻿using System;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Linq;
 using ImpossibleOdds.Serialization;
-using ImpossibleOdds.Serialization.Caching;
 
 namespace ImpossibleOdds.Xml
 {
@@ -31,9 +31,7 @@ namespace ImpossibleOdds.Xml
 		/// <returns>An XML representation of the given object.</returns>
 		public static string Serialize(object obj, XmlOptions options = null)
 		{
-			using StringWriter resultStore = new StringWriter();
-			Serialize(obj, resultStore, options);
-			return resultStore.ToString();
+			return SerializeToString(obj, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -44,10 +42,7 @@ namespace ImpossibleOdds.Xml
 		/// <param name="options">Options to modify the string output behaviour.</param>
 		public static void Serialize(object obj, StringBuilder resultStore, XmlOptions options = null)
 		{
-			resultStore.ThrowIfNull(nameof(resultStore));
-
-			using StringWriter writer = new StringWriter(resultStore);
-			Serialize(obj, writer, options);
+			SerializeToBuilder(obj, resultStore, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -58,21 +53,7 @@ namespace ImpossibleOdds.Xml
 		/// <param name="options">Options to modify the string output behaviour.</param>
 		public static void Serialize(object obj, TextWriter writer, XmlOptions options = null)
 		{
-			writer.ThrowIfNull(nameof(writer));
-
-			options ??= defaultOptions;
-
-			XDocument document = ToXml(obj, options.SerializationDefinition ?? defaultOptions.SerializationDefinition);
-
-			XmlWriterSettings writerSettings = new XmlWriterSettings
-			{
-				Indent = !options.CompactOutput,
-				OmitXmlDeclaration = options.HideHeader,
-				Encoding = options.Encoding
-			};
-
-			using XmlWriter xmlWriter = XmlWriter.Create(writer, writerSettings);
-			document.Save(xmlWriter);
+			SerializeToWriter(obj, writer, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -129,7 +110,7 @@ namespace ImpossibleOdds.Xml
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
 		public static TTarget Deserialize<TTarget>(string xmlStr, XmlOptions options = null)
 		{
-			return (TTarget)Deserialize(typeof(TTarget), xmlStr, options);
+			return (TTarget)ReadAs(typeof(TTarget), new StringReader(xmlStr), options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -141,8 +122,7 @@ namespace ImpossibleOdds.Xml
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
 		public static TTarget Deserialize<TTarget>(TextReader reader, XmlOptions options = null)
 		{
-			reader.ThrowIfNull(nameof(reader));
-			return (TTarget)Deserialize(typeof(TTarget), reader, options);
+			return (TTarget)ReadAs(typeof(TTarget), reader, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -154,8 +134,7 @@ namespace ImpossibleOdds.Xml
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
 		public static TTarget Deserialize<TTarget>(XDocument document, XmlOptions options = null)
 		{
-			document.ThrowIfNull(nameof(document));
-			return (TTarget)Deserialize(typeof(TTarget), document, options);
+			return (TTarget)ReadAs(typeof(TTarget), document, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -167,7 +146,7 @@ namespace ImpossibleOdds.Xml
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
 		public static object Deserialize(Type targetType, string xmlStr, XmlOptions options = null)
 		{
-			return Deserialize(targetType, new StringReader(xmlStr), options);
+			return ReadAs(targetType, new StringReader(xmlStr), options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -179,15 +158,7 @@ namespace ImpossibleOdds.Xml
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
 		public static object Deserialize(Type targetType, TextReader reader, XmlOptions options = null)
 		{
-			XmlReader xmlReader =
-				(options?.ReaderSettings != null) ?
-				XmlReader.Create(reader, options.ReaderSettings) :
-				XmlReader.Create(reader);
-
-			using (xmlReader)
-			{
-				return Deserialize(targetType, XDocument.Load(xmlReader), options);
-			}
+			return ReadAs(targetType, reader, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -199,11 +170,7 @@ namespace ImpossibleOdds.Xml
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
 		public static object Deserialize(Type targetType, XDocument document, XmlOptions options = null)
 		{
-			targetType.ThrowIfNull(nameof(targetType));
-			document.ThrowIfNull(nameof(document));
-
-			XmlSerializationDefinition sd = options?.SerializationDefinition ?? defaultOptions.SerializationDefinition;
-			return FromXml(targetType, document, sd);
+			return ReadAs(targetType, document, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -214,7 +181,7 @@ namespace ImpossibleOdds.Xml
 		/// <param name="options"></param>
 		public static void Deserialize(object target, string xmlStr, XmlOptions options = null)
 		{
-			Deserialize(target, new StringReader(xmlStr), options);
+			ReadInto(target, new StringReader(xmlStr), options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -225,24 +192,7 @@ namespace ImpossibleOdds.Xml
 		/// <param name="options"></param>
 		public static void Deserialize(object target, TextReader reader, XmlOptions options = null)
 		{
-			target.ThrowIfNull(nameof(target));
-			reader.ThrowIfNull(nameof(reader));
-
-			XmlReader xmlReader =
-				(options?.ReaderSettings != null) ?
-				XmlReader.Create(reader, options.ReaderSettings) :
-				XmlReader.Create(reader);
-
-			XmlSerializationDefinition sd =
-				options?.SerializationDefinition ?? defaultOptions.SerializationDefinition;
-
-			ISerializationReflectionMap reflectionMap = SerializationUtilities.GetTypeMap(target.GetType());
-
-			using (xmlReader)
-			{
-				XDocument document = FromXml(new DeserializationState(sd, xmlReader), DataFilterMode.Filter, reflectionMap);
-				FromXml(target, document, sd);
-			}
+			ReadInto(target, reader, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -253,13 +203,7 @@ namespace ImpossibleOdds.Xml
 		/// <param name="options"></param>
 		public static void Deserialize(object target, XDocument document, XmlOptions options = null)
 		{
-			target.ThrowIfNull(nameof(target));
-			document.ThrowIfNull(nameof(document));
-
-			XmlSerializationDefinition sd =
-				options?.SerializationDefinition ?? defaultOptions.SerializationDefinition;
-
-			FromXml(target, document, sd);
+			ReadInto(target, document, options, CancellationToken.None);
 		}
 
 		#region Async
@@ -268,12 +212,15 @@ namespace ImpossibleOdds.Xml
 		/// </summary>
 		/// <param name="obj">Object to serialize.</param>
 		/// <param name="options">Options to modify the string output behaviour.</param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <returns>An XML representation of the given object.</returns>
-		public static async Task<string> SerializeAsync(object obj, XmlOptions options = null)
+		public static Task<string> SerializeAsync(object obj, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<string> asyncResult = Task.Run(() => Serialize(obj, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => SerializeToString(obj, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -282,9 +229,14 @@ namespace ImpossibleOdds.Xml
 		/// <param name="obj">Object to serialize.</param>
 		/// <param name="resultStore">Write cache for the XML result.</param>
 		/// <param name="options">Options to modify the string output behaviour.</param>
-		public static async Task SerializeAsync(object obj, StringBuilder resultStore, XmlOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task SerializeAsync(object obj, StringBuilder resultStore, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			await Task.Run(() => Serialize(obj, resultStore, options));
+			return Task.Run(() => SerializeToBuilder(obj, resultStore, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -293,9 +245,14 @@ namespace ImpossibleOdds.Xml
 		/// <param name="obj">Object to serialize.</param>
 		/// <param name="writer">Text writer for the XML result.</param>
 		/// <param name="options">Options to modify the string output behaviour.</param>
-		public static async Task SerializeAsync(object obj, TextWriter writer, XmlOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task SerializeAsync(object obj, TextWriter writer, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			await Task.Run(() => Serialize(obj, writer, options));
+			return Task.Run(() => SerializeToWriter(obj, writer, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -303,12 +260,15 @@ namespace ImpossibleOdds.Xml
 		/// </summary>
 		/// <param name="xmlStr">XML representation of an object.</param>
 		/// <param name="options"></param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <returns>An XDocument representing the XML values found in the XML string.</returns>
-		public static async Task<XDocument> DeserializeAsync(string xmlStr, XmlOptions options = null)
+		public static Task<XDocument> DeserializeAsync(string xmlStr, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<XDocument> asyncResult = Task.Run(() => Deserialize(xmlStr, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => Deserialize(xmlStr, options), cancellationToken);
 		}
 
 		/// <summary>
@@ -316,12 +276,15 @@ namespace ImpossibleOdds.Xml
 		/// </summary>
 		/// <param name="reader">A reader that will read an XML string.</param>
 		/// <param name="options"></param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <returns>An XDocument representing the XML values found in the XML string.</returns>
-		public static async Task<XDocument> DeserializeAsync(TextReader reader, XmlOptions options = null)
+		public static Task<XDocument> DeserializeAsync(TextReader reader, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<XDocument> asyncResult = Task.Run(() => Deserialize(reader, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => Deserialize(reader, options), cancellationToken);
 		}
 
 		/// <summary>
@@ -329,13 +292,16 @@ namespace ImpossibleOdds.Xml
 		/// </summary>
 		/// <param name="xmlStr">XML representation of an object.</param>
 		/// <param name="options"></param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <typeparam name="TTarget">Target type of the instance.</typeparam>
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
-		public static async Task<TTarget> DeserializeAsync<TTarget>(string xmlStr, XmlOptions options = null)
+		public static Task<TTarget> DeserializeAsync<TTarget>(string xmlStr, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<TTarget> asyncResult = Task.Run(() => Deserialize<TTarget>(xmlStr, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => (TTarget)ReadAs(typeof(TTarget), new StringReader(xmlStr), options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -343,13 +309,16 @@ namespace ImpossibleOdds.Xml
 		/// </summary>
 		/// <param name="reader">Text reader from which to read the XML values.</param>
 		/// <param name="options"></param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <typeparam name="TTarget">Target type of the instance.</typeparam>
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
-		public static async Task<TTarget> DeserializeAsync<TTarget>(TextReader reader, XmlOptions options = null)
+		public static Task<TTarget> DeserializeAsync<TTarget>(TextReader reader, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<TTarget> asyncResult = Task.Run(() => Deserialize<TTarget>(reader, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => (TTarget)ReadAs(typeof(TTarget), reader, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -357,13 +326,16 @@ namespace ImpossibleOdds.Xml
 		/// </summary>
 		/// <param name="document">XML document from which to read the XML values.</param>
 		/// <param name="options"></param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <typeparam name="TTarget">Target type of the instance.</typeparam>
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
-		public static async Task<TTarget> DeserializeAsync<TTarget>(XDocument document, XmlOptions options = null)
+		public static Task<TTarget> DeserializeAsync<TTarget>(XDocument document, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<TTarget> asyncResult = Task.Run(() => Deserialize<TTarget>(document, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => (TTarget)ReadAs(typeof(TTarget), document, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -372,12 +344,15 @@ namespace ImpossibleOdds.Xml
 		/// <param name="targetType">Target type of the instance.</param>
 		/// <param name="xmlStr">XML representation of an object.</param>
 		/// <param name="options"></param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
-		public static async Task<object> DeserializeAsync(Type targetType, string xmlStr, XmlOptions options = null)
+		public static Task<object> DeserializeAsync(Type targetType, string xmlStr, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<object> asyncResult = Task.Run(() => Deserialize(targetType, xmlStr, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => ReadAs(targetType, new StringReader(xmlStr), options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -386,12 +361,15 @@ namespace ImpossibleOdds.Xml
 		/// <param name="targetType">Target type of the instance.</param>
 		/// <param name="reader">Text reader from which to read the XML values.</param>
 		/// <param name="options"></param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
-		public static async Task<object> DeserializeAsync(Type targetType, TextReader reader, XmlOptions options = null)
+		public static Task<object> DeserializeAsync(Type targetType, TextReader reader, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<object> asyncResult = Task.Run(() => Deserialize(targetType, reader, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => ReadAs(targetType, reader, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -400,12 +378,15 @@ namespace ImpossibleOdds.Xml
 		/// <param name="targetType">Target type of the instance.</param>
 		/// <param name="document">XML document from which to read the XML values.</param>
 		/// <param name="options"></param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <returns>Instance of the target type with the values of the XML values applied.</returns>
-		public static async Task<object> DeserializeAsync(Type targetType, XDocument document, XmlOptions options = null)
+		public static Task<object> DeserializeAsync(Type targetType, XDocument document, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<object> asyncResult = Task.Run(() => Deserialize(targetType, document, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => ReadAs(targetType, document, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -414,9 +395,14 @@ namespace ImpossibleOdds.Xml
 		/// <param name="target">The target object onto which the XML values should be applied.</param>
 		/// <param name="xmlStr">XML representation of an object.</param>
 		/// <param name="options"></param>
-		public static async Task DeserializeAsync(object target, string xmlStr, XmlOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task DeserializeAsync(object target, string xmlStr, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			await Task.Run(() => Deserialize(target, xmlStr, options));
+			return Task.Run(() => ReadInto(target, new StringReader(xmlStr), options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -425,9 +411,14 @@ namespace ImpossibleOdds.Xml
 		/// <param name="target">The target object onto which the XML values should be applied.</param>
 		/// <param name="reader">Text reader from which to read the XML values.</param>
 		/// <param name="options"></param>
-		public static async Task DeserializeAsync(object target, TextReader reader, XmlOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task DeserializeAsync(object target, TextReader reader, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			await Task.Run(() => Deserialize(target, reader, options));
+			return Task.Run(() => ReadInto(target, reader, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -436,18 +427,115 @@ namespace ImpossibleOdds.Xml
 		/// <param name="target">The target object onto which the XML values should be applied.</param>
 		/// <param name="document">XML document from which to read the XML values.</param>
 		/// <param name="options"></param>
-		public static async Task DeserializeAsync(object target, XDocument document, XmlOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task DeserializeAsync(object target, XDocument document, XmlOptions options = null, CancellationToken cancellationToken = default)
 		{
-			await Task.Run(() => Deserialize(target, document, options));
+			return Task.Run(() => ReadInto(target, document, options, cancellationToken), cancellationToken);
 		}
 
 		#endregion
 
-		#region To XML
-		private static XDocument ToXml(object objectToSerialize, XmlSerializationDefinition definition)
+		#region Root
+		private static XmlSerializationDefinition GetDefinition(XmlOptions options)
 		{
-			definition.ThrowIfNull(nameof(objectToSerialize));
+			return options?.SerializationDefinition ?? defaultOptions.SerializationDefinition;
+		}
 
+		/// <summary>
+		/// The context at the root of a (de)serialization, which the serializer and the processors pass on to the values nested in it.
+		/// </summary>
+		private static SerializationContext CreateRootContext(XmlSerializationDefinition definition, CancellationToken cancellationToken)
+		{
+			return new SerializationContext(definition, cancellationToken);
+		}
+
+		private static string SerializeToString(object obj, XmlOptions options, CancellationToken cancellationToken)
+		{
+			using StringWriter resultStore = new StringWriter();
+			SerializeToWriter(obj, resultStore, options, cancellationToken);
+			return resultStore.ToString();
+		}
+
+		private static void SerializeToBuilder(object obj, StringBuilder resultStore, XmlOptions options, CancellationToken cancellationToken)
+		{
+			resultStore.ThrowIfNull(nameof(resultStore));
+
+			using StringWriter writer = new StringWriter(resultStore);
+			SerializeToWriter(obj, writer, options, cancellationToken);
+		}
+
+		private static void SerializeToWriter(object obj, TextWriter writer, XmlOptions options, CancellationToken cancellationToken)
+		{
+			writer.ThrowIfNull(nameof(writer));
+
+			options ??= defaultOptions;
+
+			XDocument document = ToXml(obj, CreateRootContext(GetDefinition(options), cancellationToken));
+
+			XmlWriterSettings writerSettings = new XmlWriterSettings
+			{
+				Indent = !options.CompactOutput,
+				OmitXmlDeclaration = options.HideHeader,
+				Encoding = options.Encoding
+			};
+
+			using XmlWriter xmlWriter = XmlWriter.Create(writer, writerSettings);
+			document.Save(xmlWriter);
+		}
+
+		private static XmlReader CreateReader(TextReader reader, XmlOptions options)
+		{
+			return (options?.ReaderSettings != null) ?
+				XmlReader.Create(reader, options.ReaderSettings) :
+				XmlReader.Create(reader);
+		}
+
+		private static object ReadAs(Type targetType, TextReader reader, XmlOptions options, CancellationToken cancellationToken)
+		{
+			targetType.ThrowIfNull(nameof(targetType));
+			reader.ThrowIfNull(nameof(reader));
+
+			XmlSerializationDefinition definition = GetDefinition(options);
+			using XmlReader xmlReader = CreateReader(reader, options);
+			XDocument document = FromXml(new DeserializationState(definition, xmlReader), targetType);
+			return FromXml(targetType, document, CreateRootContext(definition, cancellationToken));
+		}
+
+		private static object ReadAs(Type targetType, XDocument document, XmlOptions options, CancellationToken cancellationToken)
+		{
+			targetType.ThrowIfNull(nameof(targetType));
+			document.ThrowIfNull(nameof(document));
+
+			return FromXml(targetType, document, CreateRootContext(GetDefinition(options), cancellationToken));
+		}
+
+		private static void ReadInto(object target, TextReader reader, XmlOptions options, CancellationToken cancellationToken)
+		{
+			target.ThrowIfNull(nameof(target));
+			reader.ThrowIfNull(nameof(reader));
+
+			XmlSerializationDefinition definition = GetDefinition(options);
+			using XmlReader xmlReader = CreateReader(reader, options);
+			XDocument document = FromXml(new DeserializationState(definition, xmlReader), target.GetType());
+			FromXml(target, document, CreateRootContext(definition, cancellationToken));
+		}
+
+		private static void ReadInto(object target, XDocument document, XmlOptions options, CancellationToken cancellationToken)
+		{
+			target.ThrowIfNull(nameof(target));
+			document.ThrowIfNull(nameof(document));
+
+			FromXml(target, document, CreateRootContext(GetDefinition(options), cancellationToken));
+		}
+		#endregion
+
+		#region To XML
+		private static XDocument ToXml(object objectToSerialize, in SerializationContext context)
+		{
 			// If it's already a document, then don't bother.
 			if (objectToSerialize is XDocument document)
 			{
@@ -471,7 +559,7 @@ namespace ImpossibleOdds.Xml
 			}
 
 			// Serialize the object and define the name of the root element.
-			XElement rootElement = Serializer.Serialize<XElement>(objectToSerialize, definition);
+			XElement rootElement = Serializer.Serialize<XElement>(objectToSerialize, context);
 			if (rootElement != null)
 			{
 				rootElement.Name = !string.IsNullOrEmpty(rootInfo.RootName) ? rootInfo.RootName : objectType.Name;
@@ -484,11 +572,10 @@ namespace ImpossibleOdds.Xml
 		#endregion
 
 		#region From XML
-		private static object FromXml(Type targetType, XDocument document, XmlSerializationDefinition definition)
+		private static object FromXml(Type targetType, XDocument document, in SerializationContext context)
 		{
 			targetType.ThrowIfNull(nameof(targetType));
 			document.ThrowIfNull(nameof(document));
-			definition.ThrowIfNull(nameof(definition));
 
 			// If the root element is null, then don't bother and return the default type.
 			if (document.Root == null)
@@ -496,57 +583,42 @@ namespace ImpossibleOdds.Xml
 				return SerializationUtilities.GetDefaultValue(targetType);
 			}
 
-			return Serializer.Deserialize(targetType, document.Root, definition);
+			return Serializer.Deserialize(targetType, document.Root, context);
 		}
 
-		private static void FromXml(object targetObject, XDocument document, XmlSerializationDefinition definition)
+		private static void FromXml(object targetObject, XDocument document, in SerializationContext context)
 		{
 			targetObject.ThrowIfNull(nameof(targetObject));
 			document.ThrowIfNull(nameof(document));
-			definition.ThrowIfNull(nameof(definition));
 
 			if (document.Root != null)
 			{
-				Serializer.Deserialize(targetObject, document.Root, definition);
+				Serializer.Deserialize(targetObject, document.Root, context);
 			}
 		}
 
-		private static XDocument FromXml(DeserializationState reader, DataFilterMode filterMode = DataFilterMode.ProcessAll, ISerializationReflectionMap reflectionMap = null)
+		/// <summary>
+		/// Read the XML data into a document, keeping only what can be deserialized into the root type.
+		/// Elements and attributes the type can't consume are skipped while reading.
+		/// </summary>
+		private static XDocument FromXml(DeserializationState reader, Type rootType)
 		{
-			reader.ThrowIfNull(nameof(reader));
+			rootType.ThrowIfNull(nameof(rootType));
 
+			XName typeResolutionKey = reader.definition.TypeResolutionFeature?.TypeResolutionKey ?? (XNamespace.Get(XmlTypeResolutionFeature.XmlSchemaURL) + XmlTypeResolutionFeature.XmlTypeKey);
 			XDocument document = new XDocument();
 
 			while (reader.Read())
 			{
-				if (reader.NodeType == XmlNodeType.XmlDeclaration)
+				switch (reader.NodeType)
 				{
-					document.Declaration = ReadDeclaration(reader);
-				}
-				else
-				{
-					switch(filterMode)
-					{
-						case DataFilterMode.ProcessAll:
-						{
-							if (ReadNext(reader, out XNode childNode))
-							{
-								document.Add(childNode);
-							}
-						}
-							break;
-						case DataFilterMode.Filter:
-						{
-							if (FilterNext(reader, out XNode childNode, reflectionMap))
-							{
-								document.Add(childNode);
-							}
-						}
-							break;
-						case DataFilterMode.Skip:
-							SkipNext(reader);
-							break;
-					}
+					case XmlNodeType.XmlDeclaration:
+						document.Declaration = ReadDeclaration(reader);
+						break;
+					case XmlNodeType.Element:
+						document.Add(FilterElement(reader, rootType, typeResolutionKey));
+						break;
+					// Comments, processing instructions, document types and whitespace around the root element hold no data to deserialize.
 				}
 			}
 
@@ -571,9 +643,6 @@ namespace ImpossibleOdds.Xml
 				case XmlNodeType.Comment:
 					node = ReadComment(reader);
 					break;
-				case XmlNodeType.DocumentType:
-					node = ReadDocumentType(reader);
-					break;
 				case XmlNodeType.ProcessingInstruction:
 					node = ReadProcessingInstruction(reader);
 					break;
@@ -587,29 +656,6 @@ namespace ImpossibleOdds.Xml
 			}
 
 			return node != null;
-		}
-
-		private static bool FilterNext(DeserializationState reader, out XNode node, ISerializationReflectionMap reflectionMap)
-		{
-			// Only elements need to filtered. All other content can be just be read.
-			if (reader.NodeType == XmlNodeType.Element)
-			{
-				node = FilterElement(reader, reflectionMap);
-			}
-			else
-			{
-				ReadNext(reader, out node);
-			}
-
-			return node != null;
-		}
-
-		private static void SkipNext(DeserializationState reader)
-		{
-			if (reader.NodeType == XmlNodeType.Element)
-			{
-				SkipElement(reader);	// The elements still need to be read from the reader to advance.
-			}
 		}
 
 		private static XDeclaration ReadDeclaration(DeserializationState reader)
@@ -627,6 +673,9 @@ namespace ImpossibleOdds.Xml
 			return new XDeclaration(version, encoding, standalone);
 		}
 
+		/// <summary>
+		/// Read the element in full, with all of its attributes and child nodes.
+		/// </summary>
 		private static XElement ReadElement(DeserializationState reader)
 		{
 			if (reader.NodeType != XmlNodeType.Element)
@@ -634,7 +683,7 @@ namespace ImpossibleOdds.Xml
 				throw new XmlException($"An element node is expected. Received: {reader.NodeType.DisplayName()}.");
 			}
 
-			XElement element = new XElement(reader.Name);
+			XElement element = new XElement(reader.ElementName);
 			if (reader.HasAttributes)
 			{
 				while (reader.MoveToNextAttribute())
@@ -668,22 +717,35 @@ namespace ImpossibleOdds.Xml
 			return element;
 		}
 
-		private static XElement FilterElement(DeserializationState reader, ISerializationReflectionMap reflectionMap)
+		/// <summary>
+		/// Read the element, keeping only the attributes and child elements that can be deserialized into the target type.
+		/// </summary>
+		/// <param name="reader">The reader, positioned on the element.</param>
+		/// <param name="targetType">The type the element will be deserialized into.</param>
+		/// <param name="typeResolutionKey">The default key under which type information is stored.</param>
+		/// <param name="entryName">For lists: the name each entry must have, or null when any name is accepted.</param>
+		private static XElement FilterElement(DeserializationState reader, Type targetType, XName typeResolutionKey, XName entryName = null)
 		{
 			if (reader.NodeType != XmlNodeType.Element)
 			{
 				throw new XmlException($"An element node is expected. Received: {reader.NodeType.DisplayName()}.");
 			}
 
-			XElement element = new XElement(reader.Name);
+			XmlFilterSchema schema = XmlFilterSchema.Get(targetType, typeResolutionKey);
+			if (schema.Kind == XmlFilterSchema.FilterKind.ReadAll)
+			{
+				return ReadElement(reader);
+			}
+
+			XElement element = new XElement(reader.ElementName);
 			if (reader.HasAttributes)
 			{
 				while (reader.MoveToNextAttribute())
 				{
-					XAttribute attr = FilterAttribute(reader, reflectionMap);
-					if (attr != null)
+					XName attributeName = reader.AttributeName;
+					if (schema.IsAttributeSupported(attributeName))
 					{
-						element.Add(attr);
+						element.Add(new XAttribute(attributeName, reader.Value));
 					}
 				}
 
@@ -696,9 +758,8 @@ namespace ImpossibleOdds.Xml
 				return element;
 			}
 
-			ISerializableMember[] members = reflectionMap.GetUniqueSerializableMembers(typeof(XmlElementAttribute));
-
-			// Keep reading until encountering the end element.
+			// Keep reading until encountering the end element. Custom objects and collections
+			// only consume child elements, so any other content is passed over.
 			while (reader.Read())
 			{
 				if (reader.NodeType == XmlNodeType.EndElement)
@@ -706,22 +767,31 @@ namespace ImpossibleOdds.Xml
 					break;
 				}
 
-				if ((reader.NodeType == XmlNodeType.Element) && !KeyExists<XmlElementAttribute>(members, reader.Name))
+				if (reader.NodeType != XmlNodeType.Element)
 				{
-					SkipNext(reader);
+					continue;
+				}
+
+				if (!schema.TryGetChildType(reader.ElementName, entryName, out Type childType, out XName childEntryName))
+				{
+					SkipElement(reader);
+				}
+				else if (childType != null)
+				{
+					element.Add(FilterElement(reader, childType, typeResolutionKey, childEntryName));
 				}
 				else
 				{
-					if (ReadNext(reader, out XNode nextNode))
-					{
-						element.Add(nextNode);
-					}
+					element.Add(ReadElement(reader));
 				}
 			}
 
 			return element;
 		}
 
+		/// <summary>
+		/// Move the reader past the element without creating any nodes for it.
+		/// </summary>
 		private static void SkipElement(DeserializationState reader)
 		{
 			if (reader.NodeType != XmlNodeType.Element)
@@ -735,15 +805,14 @@ namespace ImpossibleOdds.Xml
 				return;
 			}
 
-			// Keep reading until encountering the end element.
+			// Keep reading until encountering the end element at the same depth.
+			int depth = reader.Depth;
 			while (reader.Read())
 			{
-				if (reader.NodeType == XmlNodeType.EndElement)
+				if ((reader.NodeType == XmlNodeType.EndElement) && (reader.Depth == depth))
 				{
 					break;
 				}
-
-				SkipNext(reader);
 			}
 		}
 
@@ -762,15 +831,6 @@ namespace ImpossibleOdds.Xml
 			return new XComment(reader.Value);
 		}
 
-		private static XDocumentType ReadDocumentType(DeserializationState reader)
-		{
-			return new XDocumentType(
-				reader.Name,
-				reader.GetAttribute("PUBLIC"),
-				reader.GetAttribute("SYSTEM"),
-				reader.Value);
-		}
-
 		private static XProcessingInstruction ReadProcessingInstruction(DeserializationState reader)
 		{
 			return new XProcessingInstruction(reader.Name, reader.Value);
@@ -778,39 +838,7 @@ namespace ImpossibleOdds.Xml
 
 		private static XAttribute ReadAttribute(DeserializationState reader)
 		{
-			return new XAttribute(reader.Name, reader.Value);
-		}
-
-		private static XAttribute FilterAttribute(DeserializationState reader, ISerializationReflectionMap reflectionMap)
-		{
-			ISerializableMember[] members = reflectionMap.GetUniqueSerializableMembers(typeof(XmlAttributeAttribute));
-			return KeyExists<XmlAttributeAttribute>(members, reader.Name) ? ReadAttribute(reader) : null;
-		}
-
-		private static bool KeyExists<TAttribute>(ISerializableMember[] members, string key)
-		where TAttribute : ILookupParameter<string>
-		{
-			foreach (ISerializableMember member in members)
-			{
-				if ((member.Attribute is not TAttribute parameter))
-				{
-					continue;
-				}
-				
-				string memberKey = parameter.Key;
-
-				if (memberKey.IsNullOrEmpty())
-				{
-					memberKey = member.Member.Name;
-				}
-
-				if (string.Equals(key, memberKey))
-				{
-					return true;
-				}
-			}
-
-			return false;
+			return new XAttribute(reader.AttributeName, reader.Value);
 		}
 		#endregion
 

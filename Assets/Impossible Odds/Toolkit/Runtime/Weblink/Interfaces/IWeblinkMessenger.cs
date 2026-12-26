@@ -18,13 +18,15 @@ namespace ImpossibleOdds.Weblink
 		bool IsPending(IWeblinkRequest request);
 
 		/// <summary>
-		/// If the request is pending, it will be requested to cancel the process.
+		/// If the request is pending, it will be cancelled. Its handle is marked as stopped and done,
+		/// but no callbacks or events are invoked for it.
 		/// </summary>
 		/// <param name="request">The request to cancel.</param>
 		void Stop(IWeblinkRequest request);
 
 		/// <summary>
-		/// Stop all pending requests.
+		/// Stop all pending requests. Their handles are marked as stopped and done,
+		/// but no callbacks or events are invoked for them.
 		/// </summary>
 		void StopAll();
 
@@ -32,7 +34,8 @@ namespace ImpossibleOdds.Weblink
 		/// Get the message handle for the pending request.
 		/// </summary>
 		/// <param name="request">The request for which to get the message handle.</param>
-		/// <returns>The message handle for the pending request, null otherwise.</returns>
+		/// <returns>The message handle for the pending request.</returns>
+		/// <exception cref="WeblinkException">Thrown when the request is not pending.</exception>
 		IWeblinkMessageHandle GetMessageHandle(IWeblinkRequest request);
 
 		/// <summary>
@@ -40,6 +43,7 @@ namespace ImpossibleOdds.Weblink
 		/// </summary>
 		/// <param name="request">The request to send out.</param>
 		/// <returns>A message handle which will receive the response when available.</returns>
+		/// <exception cref="WeblinkException">Thrown when the request has no response type defined.</exception>
 		IWeblinkMessageHandle SendRequest(IWeblinkRequest request);
 
 		/// <summary>
@@ -86,7 +90,8 @@ namespace ImpossibleOdds.Weblink
 		/// Get the message handle for the pending request.
 		/// </summary>
 		/// <param name="request">The request for which to get the message handle.</param>
-		/// <returns>The message handle for the pending request, null otherwise.</returns>
+		/// <returns>The message handle for the pending request.</returns>
+		/// <exception cref="WeblinkException">Thrown when the request is not pending.</exception>
 		TMessageHandle GetMessageHandle(TRequest request);
 
 		/// <summary>
@@ -94,6 +99,7 @@ namespace ImpossibleOdds.Weblink
 		/// </summary>
 		/// <param name="request">The request to send out.</param>
 		/// <returns>A message handle which will receive the response when available.</returns>
+		/// <exception cref="WeblinkException">Thrown when the request has no response type defined.</exception>
 		TMessageHandle SendRequest(TRequest request);
 	}
 }

@@ -16,12 +16,13 @@ namespace ImpossibleOdds.Photon.WebRpc
 		private readonly ISerializationProcessor[] serializationProcessors;
 		private readonly IDeserializationProcessor[] deserializationProcessors;
 		private readonly ParallelProcessingFeature parallelProcessingFeature;
+		private readonly LookupTypeResolutionFeature typeResolutionFeature;
 
 		/// <inheritdoc />
-		public IEnumerable<ISerializationProcessor> SerializationProcessors => serializationProcessors;
+		public IReadOnlyList<ISerializationProcessor> SerializationProcessors => serializationProcessors;
 
 		/// <inheritdoc />
-		public IEnumerable<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
+		public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
 
 		/// <inheritdoc />
 		public HashSet<Type> SupportedTypes { get; }
@@ -38,6 +39,21 @@ namespace ImpossibleOdds.Photon.WebRpc
 			set => parallelProcessingFeature.Enabled = value;
 		}
 
+		/// <summary>
+		/// The key under which type information is saved in JSON objects, <c>jsi:type</c> by default.
+		/// A <c>KeyOverride</c> set on a <see cref="WebRpcTypeAttribute"/> takes precedence over this key.
+		/// Changing the key while data is being (de)serialized with this definition can have unexpected results.
+		/// </summary>
+		public string TypeResolutionKey
+		{
+			get => (string)typeResolutionFeature.TypeResolutionKey;
+			set
+			{
+				value.ThrowIfNullOrEmpty(nameof(value));
+				typeResolutionFeature.TypeResolutionKey = value;
+			}
+		}
+
 		public WebRpcBodySerializationDefinition()
 			:this (false)
 		{ }
@@ -48,6 +64,8 @@ namespace ImpossibleOdds.Photon.WebRpc
 			{
 				Enabled = enableParallelProcessing
 			};
+
+			typeResolutionFeature = new LookupTypeResolutionFeature<WebRpcTypeAttribute>(JsonSerializationDefinition.JsonDefaultTypeKey);
 
 			ILookupSerializationConfiguration lookupConfiguration = new WebRpcBodyLookupConfiguration();
 			ISequenceSerializationConfiguration sequenceConfiguration = new WebRpcBodySequenceConfiguration();
@@ -75,43 +93,43 @@ namespace ImpossibleOdds.Photon.WebRpc
 
 			List<IProcessor> processors = new List<IProcessor>()
 			{
-				new NullValueProcessor(this),
-				new ExactMatchProcessor(this),
-				new EnumProcessor(this)
+				new NullValueProcessor(),
+				new ExactMatchProcessor(),
+				new EnumProcessor()
 				{
 					AliasFeature = new EnumAliasFeature<WebRpcEnumStringAttribute, WebRpcEnumAliasAttribute>()
 				},
-				new PrimitiveTypeProcessor(this),
-				new DecimalProcessor(this),
-				new DateTimeProcessor(this),
-				new VersionProcessor(this),
-				new GuidProcessor(this),
-				new StringProcessor(this),
-				new Vector2Processor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new Vector2IntProcessor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new Vector3Processor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new Vector3IntProcessor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new Vector4Processor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new QuaternionProcessor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new ColorProcessor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new Color32Processor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new LookupProcessor(this, lookupConfiguration)
+				new PrimitiveTypeProcessor(),
+				new DecimalProcessor(),
+				new DateTimeProcessor(),
+				new VersionProcessor(),
+				new GuidProcessor(),
+				new StringProcessor(),
+				new Vector2Processor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new Vector2IntProcessor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new Vector3Processor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new Vector3IntProcessor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new Vector4Processor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new QuaternionProcessor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new ColorProcessor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new Color32Processor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new LookupProcessor(lookupConfiguration)
 				{
 					ParallelProcessingFeature = parallelProcessingFeature
 				},
-				new SequenceProcessor(this, sequenceConfiguration)
+				new SequenceProcessor(sequenceConfiguration)
 				{
 					ParallelProcessingFeature = parallelProcessingFeature
 				},
-				new CustomObjectSequenceProcessor(this, sequenceConfiguration)
+				new CustomObjectSequenceProcessor(sequenceConfiguration)
 				{
 					TypeResolutionFeature = new SequenceTypeResolutionFeature<WebRpcTypeIndexAttribute>(0),
 					CallbackFeature = new CallBackFeature<OnWebRpcSerializingAttribute, OnWebRpcSerializedAttribute, OnWebRpcDeserializingAttribute, OnWebRpcDeserializedAttribute>(),
 					ParallelProcessingFeature = parallelProcessingFeature,
 				},
-				new CustomObjectLookupProcessor(this, lookupConfiguration)
+				new CustomObjectLookupProcessor(lookupConfiguration)
 				{
-					TypeResolutionFeature = new LookupTypeResolutionFeature<WebRpcTypeAttribute>(JsonSerializationDefinition.JsonDefaultTypeKey),
+					TypeResolutionFeature = typeResolutionFeature,
 					CallbackFeature = new CallBackFeature<OnWebRpcSerializingAttribute, OnWebRpcSerializedAttribute, OnWebRpcDeserializingAttribute, OnWebRpcDeserializedAttribute>(),
 					RequiredValueFeature = new RequiredValueFeature<WebRpcRequiredAttribute>(),
 					ParallelProcessingFeature = parallelProcessingFeature,

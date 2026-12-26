@@ -13,7 +13,7 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            DateTimeProcessor processor = new DateTimeProcessor(sd);
+            DateTimeProcessor processor = new DateTimeProcessor();
 
             DateTime dateTime = DateTime.Now;
             string dateTimeStr = dateTime.ToString();
@@ -22,7 +22,7 @@ namespace Tests
             List<object> onlyDateTimeData = new List<object>() { dateTime };
             List<object> allButDateTimeTestData = new List<object>() { null, string.Empty, " ", 101, dateTimeStr };
 
-            GenericSerializationProcessorTester<DateTimeProcessor>.CanSerializeTest(processor, supportedTypes, new List<CanSerializeTestData>()
+            GenericSerializationProcessorTester<DateTimeProcessor>.CanSerializeTest(processor.CanSerialize, sd, supportedTypes, new List<CanSerializeTestData>()
             {
                 new CanSerializeTestData()
                 {
@@ -60,12 +60,12 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            DateTimeProcessor processor = new DateTimeProcessor(sd);
+            DateTimeProcessor processor = new DateTimeProcessor();
 
             DateTime dateTime = DateTime.Now;
             string dateTimeStr = dateTime.ToString();
 
-            GenericDeserializationProcessorTester<DateTimeProcessor>.CanDeserializeTest(processor, new List<CanDeserializeTestData>()
+            GenericDeserializationProcessorTester<DateTimeProcessor>.CanDeserializeTest(processor.CanDeserialize, sd, new List<CanDeserializeTestData>()
             {
                 new CanDeserializeTestData()
                 {
@@ -97,14 +97,14 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            DateTimeProcessor processor = new DateTimeProcessor(sd);
+            DateTimeProcessor processor = new DateTimeProcessor();
 
             DateTime dateTime = DateTime.Now;
             string dateTimeStr = dateTime.ToString();
             string shortDateStr = dateTime.ToShortDateString();
             string shortTimeStr = dateTime.ToShortTimeString();
 
-            GenericSerializationProcessorTester<DateTimeProcessor>.SerializeTest(processor, supportedTypes, new List<SerializeTestData>()
+            GenericSerializationProcessorTester<DateTimeProcessor>.SerializeTest(processor, sd, supportedTypes, new List<SerializeTestData>()
             {
                 new SerializeTestData()
                 {
@@ -200,7 +200,7 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            DateTimeProcessor processor = new DateTimeProcessor(sd);
+            DateTimeProcessor processor = new DateTimeProcessor();
 
             DateTime dateTime = DateTime.Now;
             string dateTimeStr = dateTime.ToString();
@@ -211,7 +211,7 @@ namespace Tests
             long invalidMinTicks = DateTime.MinValue.Ticks - 1;
             long invalidMaxTicks = DateTime.MaxValue.Ticks + 1;
 
-            GenericDeserializationProcessorTester<DateTimeProcessor>.DeserializeTests(processor, new List<DeserializeTestData>()
+            GenericDeserializationProcessorTester<DateTimeProcessor>.DeserializeTests(processor, sd, new List<DeserializeTestData>()
             {
                 new DeserializeTestData()
                 {

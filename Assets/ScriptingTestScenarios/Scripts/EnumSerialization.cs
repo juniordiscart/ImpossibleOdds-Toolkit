@@ -20,7 +20,7 @@ public class EnumSerialization : MonoBehaviour
 
 		List<TestEnum> result = JsonProcessor.Deserialize<List<TestEnum>>(jsonValue);
 
-		Log.Info("Lists are equal: {0}", enums.SequenceEqual(result));
+		Log.Info($"Lists are equal: {enums.SequenceEqual(result)}");
 	}
 
 	[JsonEnumString]

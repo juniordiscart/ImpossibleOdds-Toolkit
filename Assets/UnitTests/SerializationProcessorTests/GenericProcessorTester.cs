@@ -82,7 +82,10 @@ namespace Tests
 	public static class GenericSerializationProcessorTester<TProcessor>
 	where TProcessor : ISerializationProcessor
 	{
-		public static void CanSerializeTest(TProcessor processor, HashSet<Type> supportedTypes, IEnumerable<CanSerializeTestData> testDataList)
+		/// <summary>
+		/// Tests the check of the processor, e.g. processor.CanSerialize, which isn't part of the processor interface.
+		/// </summary>
+		public static void CanSerializeTest(Func<object, ISerializationDefinition, bool> canSerialize, ISerializationDefinition definition, HashSet<Type> supportedTypes, IEnumerable<CanSerializeTestData> testDataList)
 		{
 			if (testDataList == null)
 			{
@@ -104,7 +107,8 @@ namespace Tests
 				{
 					foreach (object passingTestValue in testData.passingValues)
 					{
-						Assert.IsTrue(processor.CanSerialize(passingTestValue));
+						Assert.IsTrue(canSerialize(passingTestValue, definition));
+						Assert.Throws<ArgumentNullException>(() => canSerialize(passingTestValue, null), "The check is expected to require a definition.");
 					}
 				}
 
@@ -112,13 +116,13 @@ namespace Tests
 				{
 					foreach(object failingTestValue in testData.failingValues)
 					{
-						Assert.IsFalse(processor.CanSerialize(failingTestValue));
+						Assert.IsFalse(canSerialize(failingTestValue, definition));
 					}
 				}
 			}
 		}
 
-		public static void SerializeTest(TProcessor processor, HashSet<Type> supportedTypes, IEnumerable<SerializeTestData> testDataList)
+		public static void SerializeTest(TProcessor processor, ISerializationDefinition definition, HashSet<Type> supportedTypes, IEnumerable<SerializeTestData> testDataList)
 		{
 			if (testDataList == null)
 			{
@@ -140,7 +144,7 @@ namespace Tests
 				{
 					foreach(SerializationThrowingValue throwingValue in testData.throwingValues)
 					{
-						Assert.Throws(throwingValue.ExceptionType, () => processor.Serialize(throwingValue.Value));
+						AssertNotSerialized(processor, definition, throwingValue);
 					}
 				}
 
@@ -148,17 +152,42 @@ namespace Tests
 				{
 					foreach(SerializeValue passingValue in testData.passingValues)
 					{
-						Assert.IsInstanceOf(passingValue.ResultType, processor.Serialize(passingValue.Value));
+						Assert.IsTrue(processor.TrySerialize(passingValue.Value, new SerializationContext(definition), out object result), $"The processor doesn't accept the value {passingValue.Value}.");
+						Assert.IsInstanceOf(passingValue.ResultType, result);
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// The value must not be serialized: the processor throws the expected exception or, when a SerializationException is expected, it may also not accept the value.
+		/// </summary>
+		private static void AssertNotSerialized(TProcessor processor, ISerializationDefinition definition, SerializationThrowingValue throwingValue)
+		{
+			bool accepted;
+			try
+			{
+				accepted = processor.TrySerialize(throwingValue.Value, new SerializationContext(definition), out _);
+			}
+			catch (Exception e)
+			{
+				Assert.AreEqual(throwingValue.ExceptionType, e.GetType(), $"The value {throwingValue.Value} threw an unexpected exception: {e}");
+				return;
+			}
+
+			// Not accepting it is how a processor now tells that it can't handle it, which used to throw a SerializationException.
+			Assert.IsFalse(accepted, $"The value {throwingValue.Value} was expected to throw a {throwingValue.ExceptionType.Name}, but the processor handled it.");
+			Assert.AreEqual(typeof(SerializationException), throwingValue.ExceptionType, $"The value {throwingValue.Value} was expected to throw a {throwingValue.ExceptionType.Name}, but the processor only didn't accept it.");
 		}
 	}
 
 	public static class GenericDeserializationProcessorTester<TProcessor>
 	where TProcessor : IDeserializationProcessor
 	{
-		public static void CanDeserializeTest(TProcessor processor, IEnumerable<CanDeserializeTestData> testDataList)
+		/// <summary>
+		/// Tests the check of the processor, e.g. processor.CanDeserialize, which isn't part of the processor interface.
+		/// </summary>
+		public static void CanDeserializeTest(Func<Type, object, ISerializationDefinition, bool> canDeserialize, ISerializationDefinition definition, IEnumerable<CanDeserializeTestData> testDataList)
 		{
 			if (testDataList == null)
 			{
@@ -171,7 +200,7 @@ namespace Tests
 				{
 					foreach(DeserializationThrowingValue throwingValue in testData.throwingValues)
 					{
-						Assert.Throws(throwingValue.ExceptionType, () => processor.CanDeserialize(throwingValue.TargetType, throwingValue.Value));
+						Assert.Throws(throwingValue.ExceptionType, () => canDeserialize(throwingValue.TargetType, throwingValue.Value, definition));
 					}
 				}
 
@@ -179,7 +208,8 @@ namespace Tests
 				{
 					foreach(CanDeserializeValue passingValue in testData.passingValues)
 					{
-						Assert.IsTrue(processor.CanDeserialize(passingValue.TargetType, passingValue.Value));
+						Assert.IsTrue(canDeserialize(passingValue.TargetType, passingValue.Value, definition));
+						Assert.Throws<ArgumentNullException>(() => canDeserialize(passingValue.TargetType, passingValue.Value, null), "The check is expected to require a definition.");
 					}
 				}
 
@@ -187,13 +217,13 @@ namespace Tests
 				{
 					foreach(CanDeserializeValue failingValue in testData.failingValues)
 					{
-						Assert.IsFalse(processor.CanDeserialize(failingValue.TargetType, failingValue.Value));
+						Assert.IsFalse(canDeserialize(failingValue.TargetType, failingValue.Value, definition));
 					}
 				}
 			}
 		}
 
-		public static void DeserializeTests(TProcessor processor, IEnumerable<DeserializeTestData> testDataList)
+		public static void DeserializeTests(TProcessor processor, ISerializationDefinition definition, IEnumerable<DeserializeTestData> testDataList)
 		{
 			if (testDataList == null)
 			{
@@ -206,7 +236,7 @@ namespace Tests
 				{
 					foreach(DeserializationThrowingValue throwingValue in testData.throwingValues)
 					{
-						Assert.Throws(throwingValue.ExceptionType, () => processor.Deserialize(throwingValue.TargetType, throwingValue.Value));
+						AssertNotDeserialized(processor, definition, throwingValue);
 					}
 				}
 
@@ -217,7 +247,7 @@ namespace Tests
 						// There's no direct assertion to test whether a target type can be assigned null.
 						// So a check is performed first to see if the result is null. If so, assert that the type
 						// can accept null values. Otherwise, assert that the result is of the expected type.
-						object result = processor.Deserialize(passingValue.TargetType, passingValue.Value);
+						Assert.IsTrue(processor.TryDeserialize(passingValue.TargetType, passingValue.Value, new SerializationContext(definition), out object result), $"The processor doesn't accept the data {passingValue.Value} for type {passingValue.TargetType.Name}.");
 						if (result == null)
 						{
 							Assert.IsTrue(SerializationUtilities.IsNullableType(passingValue.TargetType));
@@ -229,6 +259,27 @@ namespace Tests
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// The data must not be deserialized: the processor throws the expected exception or, when a SerializationException is expected, it may also not accept the data.
+		/// </summary>
+		private static void AssertNotDeserialized(TProcessor processor, ISerializationDefinition definition, DeserializationThrowingValue throwingValue)
+		{
+			bool accepted;
+			try
+			{
+				accepted = processor.TryDeserialize(throwingValue.TargetType, throwingValue.Value, new SerializationContext(definition), out _);
+			}
+			catch (Exception e)
+			{
+				Assert.AreEqual(throwingValue.ExceptionType, e.GetType(), $"The data {throwingValue.Value} threw an unexpected exception: {e}");
+				return;
+			}
+
+			// Not accepting it is how a processor now tells that it can't handle it, which used to throw a SerializationException.
+			Assert.IsFalse(accepted, $"The data {throwingValue.Value} was expected to throw a {throwingValue.ExceptionType.Name}, but the processor handled it.");
+			Assert.AreEqual(typeof(SerializationException), throwingValue.ExceptionType, $"The data {throwingValue.Value} was expected to throw a {throwingValue.ExceptionType.Name}, but the processor only didn't accept it.");
 		}
 	}
 }

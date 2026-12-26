@@ -1,4 +1,5 @@
-﻿using System.Xml.Linq;
+﻿using System.Xml;
+using System.Xml.Linq;
 using UnityEngine;
 
 namespace ImpossibleOdds.Xml.Processors
@@ -7,15 +8,11 @@ namespace ImpossibleOdds.Xml.Processors
 	{
 		private static readonly string[] RGBA = {"r", "g", "b", "a"};
 
-		public XmlColorAttributesProcessor(XmlSerializationDefinition definition)
-		: base(definition)
-		{ }
-
 		public override string[] Keys => RGBA;
 
 		protected override XElement Serialize(Color value)
 		{
-			XElement xmlElement = new XElement(string.Empty);
+			XElement xmlElement = CreateElement();
 			xmlElement.SetAttributeValue(RGBA[0], value.r);
 			xmlElement.SetAttributeValue(RGBA[1], value.g);
 			xmlElement.SetAttributeValue(RGBA[2], value.b);
@@ -26,10 +23,10 @@ namespace ImpossibleOdds.Xml.Processors
 		protected override Color Deserialize(XElement xmlData)
 		{
 			return new Color(
-				float.Parse(xmlData.Attribute(RGBA[0]).Value),
-				float.Parse(xmlData.Attribute(RGBA[1]).Value),
-				float.Parse(xmlData.Attribute(RGBA[2]).Value),
-				float.Parse(xmlData.Attribute(RGBA[3]).Value)
+				XmlConvert.ToSingle(xmlData.Attribute(RGBA[0]).Value),
+				XmlConvert.ToSingle(xmlData.Attribute(RGBA[1]).Value),
+				XmlConvert.ToSingle(xmlData.Attribute(RGBA[2]).Value),
+				XmlConvert.ToSingle(xmlData.Attribute(RGBA[3]).Value)
 			);
 		}
 	}
@@ -38,15 +35,11 @@ namespace ImpossibleOdds.Xml.Processors
 	{
 		private static readonly string[] RGBA = {"r", "g", "b", "a"};
 
-		public XmlColorElementsProcessor(XmlSerializationDefinition definition)
-		: base(definition)
-		{ }
-
 		public override string[] Keys => RGBA;
 
 		protected override XElement Serialize(Color value)
 		{
-			XElement xElement = new XElement(string.Empty);
+			XElement xElement = CreateElement();
 			xElement.Add(new XElement(RGBA[0], value.r));
 			xElement.Add(new XElement(RGBA[1], value.g));
 			xElement.Add(new XElement(RGBA[2], value.b));
@@ -58,18 +51,18 @@ namespace ImpossibleOdds.Xml.Processors
 		protected override Color Deserialize(XElement xmlData)
 		{
 			return new Color(
-				float.Parse(xmlData.Element(RGBA[0]).Value),
-				float.Parse(xmlData.Element(RGBA[1]).Value),
-				float.Parse(xmlData.Element(RGBA[2]).Value),
-				float.Parse(xmlData.Element(RGBA[3]).Value)
+				XmlConvert.ToSingle(xmlData.Element(RGBA[0]).Value),
+				XmlConvert.ToSingle(xmlData.Element(RGBA[1]).Value),
+				XmlConvert.ToSingle(xmlData.Element(RGBA[2]).Value),
+				XmlConvert.ToSingle(xmlData.Element(RGBA[3]).Value)
 			);
 		}
 	}
 
 	public class XmlColorProcessor : UnityPrimitiveXmlSwitchProcessor<XmlColorAttributesProcessor, XmlColorElementsProcessor, Color>
 	{
-		public XmlColorProcessor(XmlSerializationDefinition definition, XmlPrimitiveProcessingMethod preferredProcessingMethod)
-		: this(new XmlColorAttributesProcessor(definition), new XmlColorElementsProcessor(definition), preferredProcessingMethod)
+		public XmlColorProcessor(XmlPrimitiveProcessingMethod preferredProcessingMethod)
+		: this(new XmlColorAttributesProcessor(), new XmlColorElementsProcessor(), preferredProcessingMethod)
 		{ }
 
 		public XmlColorProcessor(XmlColorAttributesProcessor attributesProcessor, XmlColorElementsProcessor elementsProcessor, XmlPrimitiveProcessingMethod preferredProcessingMethod)

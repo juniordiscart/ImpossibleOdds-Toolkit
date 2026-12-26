@@ -1,27 +1,36 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Reflection;
-using ImpossibleOdds.ReflectionCaching;
 using ImpossibleOdds.Weblink.Caching;
 
 namespace ImpossibleOdds.Weblink
 {
 	public static class WeblinkUtilities
 	{
-		private static readonly ConcurrentDictionary<Type, Type> RequestResponseMapping = new ConcurrentDictionary<Type, Type>();
 		private static readonly ConcurrentDictionary<Type, IWeblinkReflectionMap> TypeMapCache = new ConcurrentDictionary<Type, IWeblinkReflectionMap>();
 
 		/// <summary>
+		/// Request-to-response type mapping, kept separately per association attribute type,
+		/// so that a request type carrying several association attributes resolves correctly for each of them.
+		/// </summary>
+		private static class ResponseTypeCache<TResponseAssocAttr>
+		where TResponseAssocAttr : WeblinkResponseAttribute
+		{
+			public static readonly ConcurrentDictionary<Type, Type> Mapping = new ConcurrentDictionary<Type, Type>();
+		}
+
+		/// <summary>
 		/// Retrieve the associated response type for the given request type.
+		/// The attribute is also looked for on the base classes of the request type, the most concrete one taking precedence.
 		/// </summary>
 		/// <param name="requestType">The type of the request for which to find the type of response.</param>
 		/// <typeparam name="TResponseAssocAttr">Type of attribute to look for on the request type.</typeparam>
-		/// <returns>The type of the associated response for the type of request.</returns>
+		/// <returns>The type of the associated response for the type of request, or null if none is defined.</returns>
 		public static Type GetResponseType<TResponseAssocAttr>(Type requestType)
 		where TResponseAssocAttr : WeblinkResponseAttribute
 		{
 			requestType.ThrowIfNull(nameof(requestType));
-			return RequestResponseMapping.GetOrAdd(requestType, (t) => t.GetCustomAttribute<TResponseAssocAttr>(false)?.ResponseType);
+			return ResponseTypeCache<TResponseAssocAttr>.Mapping.GetOrAdd(requestType, (t) => t.GetCustomAttribute<TResponseAssocAttr>(true)?.ResponseType);
 		}
 
 		/// <summary>
@@ -53,6 +62,7 @@ namespace ImpossibleOdds.Weblink
 		/// Invoke any methods found on the target object that have been marked as being response callbacks.
 		/// The method can define parameters in any order referring to the handle, request and/or response.
 		/// The message handle's request is required to assigned. The response may be null.
+		/// An exception thrown by a callback method is logged, and doesn't prevent the remaining callback methods from being invoked.
 		/// </summary>
 		/// <param name="target">The object on which to invoke response callback methods</param>
 		/// <param name="handle">The handle which contains the request and response values.</param>
@@ -64,7 +74,7 @@ namespace ImpossibleOdds.Weblink
 		{
 			target.ThrowIfNull(nameof(target));
 			handle.ThrowIfNull(nameof(handle));
-			handle.ThrowIfNull(nameof(handle.Request));
+			handle.Request.ThrowIfNull(nameof(handle.Request));
 
 			Type requestType = handle.Request.GetType();
 			if (!IsResponseTypeDefined<TResponseAssocAttr>(requestType))
@@ -86,7 +96,7 @@ namespace ImpossibleOdds.Weblink
 
 				if (!callback.Parameters.IsNullOrEmpty())
 				{
-					object[] parameters = TypeReflectionUtilities.GetParameterInvocationList(callback.Parameters.Length);
+					object[] parameters = new object[callback.Parameters.Length];
 					for (int i = 0; i < parameters.Length; ++i)
 					{
 						Type parameterType = callback.Parameters[i].ParameterType;
@@ -108,13 +118,25 @@ namespace ImpossibleOdds.Weblink
 						}
 					}
 
-					callback.Method.Invoke(target, parameters);
-					TypeReflectionUtilities.ReturnParameterInvocationList(parameters);
+					InvokeIsolated(callback.Method, target, parameters);
 				}
 				else
 				{
-					callback.Method.Invoke(target, null);
+					InvokeIsolated(callback.Method, target, null);
 				}
+			}
+		}
+
+		private static void InvokeIsolated(MethodInfo method, object target, object[] parameters)
+		{
+			try
+			{
+				method.Invoke(target, parameters);
+			}
+			catch (TargetInvocationException e) when (e.InnerException != null)
+			{
+				// Report what the callback itself threw, rather than the reflection wrapper.
+				Log.Exception(e.InnerException);
 			}
 		}
 

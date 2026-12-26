@@ -44,19 +44,19 @@ public class XmlParsing : MonoBehaviour
 			{
 				case XmlNodeType.Element:
 				case XmlNodeType.EndElement:
-					Log.Info("Reading node of type {0} with name {1}.", xmlReader.NodeType.DisplayName(), xmlReader.Name);
+					Log.Info($"Reading node of type {xmlReader.NodeType.DisplayName()} with name {xmlReader.Name}.");
 					break;
 				default:
-					// Log.Info("Reading node of type {0} at depth {1}.", xmlReader.NodeType.DisplayName(), xmlReader.Depth);
+					// Log.Info($"Reading node of type {xmlReader.NodeType.DisplayName()} at depth {xmlReader.Depth}.");
 					break;
 			}
 
 			if (xmlReader.HasAttributes)
 			{
-				Log.Info("Reading attributes of {0}. ", xmlReader.Name);
+				Log.Info($"Reading attributes of {xmlReader.Name}. ");
 				while (xmlReader.MoveToNextAttribute())
 				{
-					Log.Info("Reading attribute {0} with value '{1}'.", xmlReader.Name, xmlReader.Value);
+					Log.Info($"Reading attribute {xmlReader.Name} with value '{xmlReader.Value}'.");
 				}
 				xmlReader.MoveToElement();
 			}

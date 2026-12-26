@@ -6,19 +6,19 @@ namespace ImpossibleOdds.Serialization.Processors
 {
 	public class ColorSequenceProcessor : UnityPrimitiveSequenceProcessor<Color>
 	{
-		public ColorSequenceProcessor(ISerializationDefinition definition, ISequenceSerializationConfiguration configuration)
-		: base(definition, configuration)
+		public ColorSequenceProcessor(ISequenceSerializationConfiguration configuration)
+		: base(configuration)
 		{ }
 		
 		public override int Size => 4;
 
-		protected override IList Serialize(Color value)
+		protected override IList Serialize(Color value, in SerializationContext context)
 		{
 			IList result = Configuration.CreateSequenceInstance(Size);
-			result.Add(Serializer.Serialize(value.r, Definition));
-			result.Add(Serializer.Serialize(value.g, Definition));
-			result.Add(Serializer.Serialize(value.b, Definition));
-			result.Add(Serializer.Serialize(value.a, Definition));
+			result.Add(Serializer.Serialize(value.r, context));
+			result.Add(Serializer.Serialize(value.g, context));
+			result.Add(Serializer.Serialize(value.b, context));
+			result.Add(Serializer.Serialize(value.a, context));
 			return result;
 		}
 
@@ -36,19 +36,19 @@ namespace ImpossibleOdds.Serialization.Processors
 	{
 		private static readonly string[] RGBA = { "r", "g", "b", "a" };
 
-		public ColorLookupProcessor(ISerializationDefinition definition, ILookupSerializationConfiguration configuration)
-		: base(definition, configuration)
+		public ColorLookupProcessor(ILookupSerializationConfiguration configuration)
+		: base(configuration)
 		{ }
 
 		public override string[] Keys => RGBA;
 		
-		protected override IDictionary Serialize(Color value)
+		protected override IDictionary Serialize(Color value, in SerializationContext context)
 		{
 			IDictionary result = Configuration.CreateLookupInstance(4);
-			result.Add(Serializer.Serialize(RGBA[0], Definition), Serializer.Serialize(value.r, Definition));
-			result.Add(Serializer.Serialize(RGBA[1], Definition), Serializer.Serialize(value.g, Definition));
-			result.Add(Serializer.Serialize(RGBA[2], Definition), Serializer.Serialize(value.b, Definition));
-			result.Add(Serializer.Serialize(RGBA[3], Definition), Serializer.Serialize(value.a, Definition));
+			result.Add(Serializer.Serialize(RGBA[0], context), Serializer.Serialize(value.r, context));
+			result.Add(Serializer.Serialize(RGBA[1], context), Serializer.Serialize(value.g, context));
+			result.Add(Serializer.Serialize(RGBA[2], context), Serializer.Serialize(value.b, context));
+			result.Add(Serializer.Serialize(RGBA[3], context), Serializer.Serialize(value.a, context));
 			return result;
 		}
 
@@ -64,8 +64,8 @@ namespace ImpossibleOdds.Serialization.Processors
 
 	public class ColorProcessor : UnityPrimitiveSwitchProcessor<ColorSequenceProcessor, ColorLookupProcessor, Color>
 	{
-		public ColorProcessor(ISerializationDefinition definition, ISequenceSerializationConfiguration sequenceConfiguration, ILookupSerializationConfiguration lookupConfiguration, PrimitiveProcessingMethod preferredProcessingMethod)
-		: this(new ColorSequenceProcessor(definition, sequenceConfiguration), new ColorLookupProcessor(definition, lookupConfiguration), preferredProcessingMethod)
+		public ColorProcessor(ISequenceSerializationConfiguration sequenceConfiguration, ILookupSerializationConfiguration lookupConfiguration, PrimitiveProcessingMethod preferredProcessingMethod)
+		: this(new ColorSequenceProcessor(sequenceConfiguration), new ColorLookupProcessor(lookupConfiguration), preferredProcessingMethod)
 		{ }
 
 		public ColorProcessor(ColorSequenceProcessor sequenceProcessor, ColorLookupProcessor lookupProcessor, PrimitiveProcessingMethod preferredProcessingMethod)

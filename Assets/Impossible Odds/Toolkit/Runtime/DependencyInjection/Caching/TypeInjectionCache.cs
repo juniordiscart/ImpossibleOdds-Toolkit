@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using ImpossibleOdds.ReflectionCaching;
@@ -15,7 +14,7 @@ namespace ImpossibleOdds.DependencyInjection
 	/// <summary>
 	/// Caching system for injectable members of a type.
 	/// </summary>
-	internal class TypeInjectionCache : IReflectionMap
+	internal sealed class TypeInjectionCache
 	{
 		public TypeInjectionCache(Type type)
 		{
@@ -24,7 +23,9 @@ namespace ImpossibleOdds.DependencyInjection
 			ScanType();
 		}
 
-		/// <inheritdoc />
+		/// <summary>
+		/// The type the cache applies to.
+		/// </summary>
 		public Type Type { get; }
 
 		/// <summary>
@@ -51,34 +52,35 @@ namespace ImpossibleOdds.DependencyInjection
 		{
 			const MemberTypes requestedMembers = MemberTypes.Constructor | MemberTypes.Field | MemberTypes.Property | MemberTypes.Method;
 			const BindingFlags bindingFlags = TypeReflectionUtilities.DefaultBindingFlags | BindingFlags.Static;    // Include static bindings as well.
-			IEnumerable<MemberInfo> injectableMembers = TypeReflectionUtilities.FindAllMembersWithAttribute(Type, typeof(InjectAttribute), false, requestedMembers, bindingFlags);
+			// Overridden methods and properties are only returned once, as their most concrete implementation, so they are only injected once.
+			MemberInfo[] injectableMembers = TypeReflectionUtilities.FindAllMembersWithAttribute(Type, typeof(InjectAttribute), false, requestedMembers, bindingFlags).ToArray();
 
 			InjectableFields =
 				injectableMembers
 				.Where(m => m is FieldInfo { IsLiteral: false })   // Exclude constants.
 				.Cast<FieldInfo>()
-				.Select(f => new InjectableField(f, f.GetCustomAttribute<InjectAttribute>(true)))
+				.Select(f => new InjectableField(f, f.GetCustomAttributes<InjectAttribute>(true).ToArray()))
 				.ToArray();
 
 			InjectableProperties =
 				injectableMembers
 				.Where(m => m is PropertyInfo { CanWrite: true })  // Exclude properties we can't write to.
 				.Cast<PropertyInfo>()
-				.Select(p => new InjectableProperty(p, p.GetCustomAttribute<InjectAttribute>(true)))
+				.Select(p => new InjectableProperty(p, p.GetCustomAttributes<InjectAttribute>(true).ToArray()))
 				.ToArray();
 
 			InjectableMethods =
 				injectableMembers
 				.Where(m => m is MethodInfo)
 				.Cast<MethodInfo>()
-				.Select(m => new InjectableMethod(m, m.GetCustomAttribute<InjectAttribute>(true)))
+				.Select(m => new InjectableMethod(m, m.GetCustomAttributes<InjectAttribute>(true).ToArray()))
 				.ToArray();
 
 			InjectableConstructors =
 				injectableMembers
 				.Where(m => (m is ConstructorInfo c) && (c.DeclaringType == Type))
 				.Cast<ConstructorInfo>()
-				.Select(c => new InjectableConstructor(c, c.GetCustomAttribute<InjectAttribute>(true)))
+				.Select(c => new InjectableConstructor(c, c.GetCustomAttributes<InjectAttribute>(true).ToArray()))
 				.ToArray();
 		}
 	}

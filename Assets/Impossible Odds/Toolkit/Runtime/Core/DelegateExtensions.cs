@@ -2,61 +2,82 @@
 using System.Reflection;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine.Events;
 
 namespace ImpossibleOdds
 {
 	public static class DelegateExtensions
 	{
-		private static readonly ConcurrentDictionary<Type, List<FieldInfo>> DelegateCache = new ConcurrentDictionary<Type, List<FieldInfo>>();
+		private static readonly ConcurrentDictionary<Type, FieldInfo[]> InstanceDelegateFieldCache = new ConcurrentDictionary<Type, FieldInfo[]>();
+		private static readonly ConcurrentDictionary<Type, FieldInfo[]> StaticDelegateFieldCache = new ConcurrentDictionary<Type, FieldInfo[]>();
 
 		/// <summary>
-		/// Clears the invocation lists of delegates found in the source that target the target.
+		/// Removes the handlers of the target from the delegates and field-like events found on the source.
+		/// <list type="bullet">
+		/// <item><description>Instance source: the instance delegate fields declared anywhere in the source's type hierarchy are purged. Static fields are left untouched.</description></item>
+		/// <item><description>Static source (pass a <see cref="Type"/>): only the static delegate fields declared on that exact type are purged, not those of its base types. Static members are not inherited: a subscription through a derived type ends up on the base type's field.</description></item>
+		/// <item><description>Instance target: a handler is removed when it is an instance method bound to the target, regardless of which class in the target's hierarchy declares it.</description></item>
+		/// <item><description>Static target (pass a <see cref="Type"/>): a handler is removed when it is a static method declared on that exact type.</description></item>
+		/// </list>
+		/// Only methods written by hand are considered. Compiler-generated methods, i.e. lambdas, anonymous methods and local functions, are never removed,
+		/// whatever they capture: keep a reference to such a delegate and unsubscribe it yourself.
+		/// Read-only delegate fields are skipped, as nothing can subscribe to them after construction.
+		/// This method is not thread-safe with regards to subscriptions made on the source concurrently.
 		/// </summary>
-		/// <param name="source">The object of which the delegates will be cleared.</param>
-		/// <param name="target">The object to be removed from the delegate invocation lists.</param>
+		/// <param name="source">The object, or the type in case of static delegates, of which the delegates will be purged.</param>
+		/// <param name="target">The object, or the type in case of static methods, of which the handlers will be removed.</param>
+		/// <exception cref="ArgumentNullException">Thrown when the source or target is null.</exception>
+		/// <exception cref="ArgumentException">Thrown when the source is a type that still has open generic parameters.</exception>
 		public static void PurgeDelegatesOf(this object source, object target)
 		{
 			source.ThrowIfNull(nameof(source));
 			target.ThrowIfNull(nameof(target));
-			Type sourceType = source is Type type ? type : source.GetType();
-			bool isStaticSource = source is Type; // Source - instance or static?
-			bool isStaticTarget = target is Type; // Target - instance or static?
 
-			List<FieldInfo> fields = GetDelegatesForType(sourceType);
-			foreach (FieldInfo delegateInfo in fields)
+			bool isStaticSource = source is Type;
+			Type sourceType = isStaticSource ? (Type)source : source.GetType();
+			object sourceInstance = isStaticSource ? null : source;
+
+			if (isStaticSource && sourceType.ContainsGenericParameters)
 			{
-				// Mismatch in static/instance source object - field declaration
-				if (isStaticSource != delegateInfo.IsStatic)
+				throw new ArgumentException(
+					$"The static delegates of type {sourceType.Name} cannot be purged as it has open generic parameters.", nameof(source));
+			}
+
+			FieldInfo[] fields = isStaticSource ? GetStaticDelegateFields(sourceType) : GetInstanceDelegateFields(sourceType);
+			foreach (FieldInfo field in fields)
+			{
+				if (!(field.GetValue(sourceInstance) is Delegate current))
 				{
 					continue;
 				}
 
-				Delegate eventDelegate = delegateInfo.GetValue(isStaticSource ? null : source) as Delegate;
-				if (eventDelegate == null)
+				Delegate[] invocationList = current.GetInvocationList();
+				List<Delegate> keep = null;
+				for (int i = 0; i < invocationList.Length; ++i)
 				{
-					continue;
-				}
-
-				Delegate[] delegates = eventDelegate.GetInvocationList();
-
-				foreach (Delegate del in delegates)
-				{
-					// Mismatch in static/instance target object - field declaration
-					if ((del.Method == null) || (isStaticTarget != del.Method.IsStatic))
+					if (IsHandlerOf(invocationList[i], target))
 					{
-						continue;
+						if (keep == null)
+						{
+							keep = new List<Delegate>(invocationList.Length);
+							for (int j = 0; j < i; ++j)
+							{
+								keep.Add(invocationList[j]);
+							}
+						}
 					}
-
-					// Remove the handler if the target matches or, in case of static target, the type matches
-					// the declaring type of the method associated with the delegate method.
-					if ((!isStaticTarget && (del.Target == target)) || (del.Method.DeclaringType == target as Type))
+					else if (keep != null)
 					{
-						eventDelegate = Delegate.Remove(eventDelegate, del);
+						keep.Add(invocationList[i]);
 					}
 				}
 
-				delegateInfo.SetValue(isStaticSource ? null : source, eventDelegate);
+				// Only write back when something was removed.
+				if (keep != null)
+				{
+					field.SetValue(sourceInstance, Delegate.Combine(keep.ToArray()));
+				}
 			}
 		}
 
@@ -220,35 +241,85 @@ namespace ImpossibleOdds
 			del?.Invoke(p1, p2, p3, p4);
 		}
 
-		private static List<FieldInfo> GetDelegatesForType(Type type)
+		private static bool IsHandlerOf(Delegate handler, object target)
 		{
-			if (DelegateCache.TryGetValue(type, out List<FieldInfo> d))
+			MethodInfo method = handler.Method;
+			if (IsCompilerGenerated(method))
 			{
-				return d;
+				return false;
 			}
 
-			Type delegateType = typeof(Delegate);
-			BindingFlags flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-
-			// Find all delegate fields through the type hierarchy.
-			List<FieldInfo> delegates = new List<FieldInfo>();
-			Type typeIt = type;
-			while ((typeIt != null) && (typeIt != typeof(object)))
+			if (target is Type targetType)
 			{
-				FieldInfo[] fields = typeIt.GetFields(flags);
+				return method.IsStatic && (method.DeclaringType == targetType);
+			}
+			else
+			{
+				return !method.IsStatic && ReferenceEquals(handler.Target, target);
+			}
+		}
 
-				foreach (FieldInfo field in fields)
+		/// <summary>
+		/// Lambdas, anonymous methods and local functions get names, or are placed in types,
+		/// that contain a '&lt;' character, which is not allowed in C# identifiers.
+		/// </summary>
+		private static bool IsCompilerGenerated(MethodInfo method)
+		{
+			if (method.Name.IndexOf('<') >= 0)
+			{
+				return true;
+			}
+
+			for (Type type = method.DeclaringType; type != null; type = type.DeclaringType)
+			{
+				if ((type.Name.IndexOf('<') >= 0) || type.IsDefined(typeof(CompilerGeneratedAttribute), false))
 				{
-					if ((field.DeclaringType == typeIt) && delegateType.IsAssignableFrom(field.FieldType))
-					{
-						delegates.Add(field);
-					}
+					return true;
 				}
-
-				typeIt = typeIt.BaseType;
 			}
 
-			return DelegateCache.GetOrAdd(type, delegates);
+			return false;
+		}
+
+		private static FieldInfo[] GetInstanceDelegateFields(Type type)
+		{
+			if (InstanceDelegateFieldCache.TryGetValue(type, out FieldInfo[] cached))
+			{
+				return cached;
+			}
+
+			const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+			List<FieldInfo> fields = new List<FieldInfo>();
+			for (Type typeIt = type; (typeIt != null) && (typeIt != typeof(object)); typeIt = typeIt.BaseType)
+			{
+				AddDelegateFields(typeIt.GetFields(flags), fields);
+			}
+
+			return InstanceDelegateFieldCache.GetOrAdd(type, fields.ToArray());
+		}
+
+		private static FieldInfo[] GetStaticDelegateFields(Type type)
+		{
+			if (StaticDelegateFieldCache.TryGetValue(type, out FieldInfo[] cached))
+			{
+				return cached;
+			}
+
+			const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+			List<FieldInfo> fields = new List<FieldInfo>();
+			AddDelegateFields(type.GetFields(flags), fields);
+			return StaticDelegateFieldCache.GetOrAdd(type, fields.ToArray());
+		}
+
+		private static void AddDelegateFields(FieldInfo[] candidates, List<FieldInfo> result)
+		{
+			foreach (FieldInfo field in candidates)
+			{
+				if (!field.IsInitOnly && !field.IsLiteral && typeof(Delegate).IsAssignableFrom(field.FieldType))
+				{
+					result.Add(field);
+				}
+			}
 		}
 	}
 }

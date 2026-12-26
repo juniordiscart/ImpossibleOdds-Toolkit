@@ -1,4 +1,5 @@
-﻿using System.Xml.Linq;
+﻿using System.Xml;
+using System.Xml.Linq;
 using UnityEngine;
 
 namespace ImpossibleOdds.Xml.Processors
@@ -7,15 +8,11 @@ namespace ImpossibleOdds.Xml.Processors
 	{
 		private static readonly string[] XY = {"x", "y"};
 
-		public XmlVector2AttributesProcessor(XmlSerializationDefinition definition)
-		: base(definition)
-		{ }
-
 		public override string[] Keys => XY;
 
 		protected override XElement Serialize(Vector2 value)
 		{
-			XElement xmlElement = new XElement(string.Empty);
+			XElement xmlElement = CreateElement();
 			xmlElement.SetAttributeValue(XY[0], value.x);
 			xmlElement.SetAttributeValue(XY[1], value.y);
 			return xmlElement;
@@ -24,8 +21,8 @@ namespace ImpossibleOdds.Xml.Processors
 		protected override Vector2 Deserialize(XElement xmlData)
 		{
 			return new Vector2(
-				float.Parse(xmlData.Attribute(XY[0]).Value),
-				float.Parse(xmlData.Attribute(XY[1]).Value)
+				XmlConvert.ToSingle(xmlData.Attribute(XY[0]).Value),
+				XmlConvert.ToSingle(xmlData.Attribute(XY[1]).Value)
 			);
 		}
 	}
@@ -34,15 +31,11 @@ namespace ImpossibleOdds.Xml.Processors
 	{
 		private static readonly string[] XY = {"x", "y"};
 
-		public XmlVector2ElementsProcessor(XmlSerializationDefinition definition)
-		: base(definition)
-		{ }
-
 		public override string[] Keys => XY;
 
 		protected override XElement Serialize(Vector2 value)
 		{
-			XElement xElement = new XElement(string.Empty);
+			XElement xElement = CreateElement();
 			xElement.Add(new XElement(XY[0], value.x));
 			xElement.Add(new XElement(XY[1], value.y));
 
@@ -52,16 +45,16 @@ namespace ImpossibleOdds.Xml.Processors
 		protected override Vector2 Deserialize(XElement xmlData)
 		{
 			return new Vector2(
-				float.Parse(xmlData.Element(XY[0]).Value),
-				float.Parse(xmlData.Element(XY[1]).Value)
+				XmlConvert.ToSingle(xmlData.Element(XY[0]).Value),
+				XmlConvert.ToSingle(xmlData.Element(XY[1]).Value)
 			);
 		}
 	}
 
 	public class XmlVector2Processor : UnityPrimitiveXmlSwitchProcessor<XmlVector2AttributesProcessor, XmlVector2ElementsProcessor, Vector2>
 	{
-		public XmlVector2Processor(XmlSerializationDefinition definition, XmlPrimitiveProcessingMethod preferredProcessingMethod)
-		: this(new XmlVector2AttributesProcessor(definition), new XmlVector2ElementsProcessor(definition), preferredProcessingMethod)
+		public XmlVector2Processor(XmlPrimitiveProcessingMethod preferredProcessingMethod)
+		: this(new XmlVector2AttributesProcessor(), new XmlVector2ElementsProcessor(), preferredProcessingMethod)
 		{ }
 
 		public XmlVector2Processor(XmlVector2AttributesProcessor attributesProcessor, XmlVector2ElementsProcessor elementsProcessor, XmlPrimitiveProcessingMethod preferredProcessingMethod)

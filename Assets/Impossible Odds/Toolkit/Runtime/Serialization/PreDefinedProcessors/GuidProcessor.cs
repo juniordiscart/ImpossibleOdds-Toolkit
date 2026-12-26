@@ -9,8 +9,6 @@ namespace ImpossibleOdds.Serialization.Processors
 	{
 		private string guidFormat = "D";
 		
-		public ISerializationDefinition Definition { get; }
-
 		/// <summary>
 		/// The format to serialize Guid values.
 		/// </summary>
@@ -35,24 +33,45 @@ namespace ImpossibleOdds.Serialization.Processors
 			}
 		}
 
-		public GuidProcessor(ISerializationDefinition definition)
+		/// <inheritdoc />
+		public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
 		{
-			definition.ThrowIfNull(nameof(definition));
-			Definition = definition;
+			if (!CanSerialize(objectToSerialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Serialize(objectToSerialize, context);
+			return true;
+		}
+
+		/// <summary>
+		/// Serialize the object, which this processor accepts.
+		/// </summary>
+		protected virtual object Serialize(object objectToSerialize, in SerializationContext context)
+		{
+			return context.Definition.SupportedTypes.Contains(typeof(Guid)) ? objectToSerialize : ((Guid)objectToSerialize).ToString(Format);
 		}
 
 		/// <inheritdoc />
-		public virtual object Serialize(object objectToSerialize)
+		public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
 		{
-			this.ThrowIfCantSerialize(objectToSerialize);
-			return Definition.SupportedTypes.Contains(typeof(Guid)) ? objectToSerialize : ((Guid)objectToSerialize).ToString(Format);
+			if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Deserialize(targetType, dataToDeserialize, context);
+			return true;
 		}
 
-		/// <inheritdoc />
-		public virtual object Deserialize(Type targetType, object dataToDeserialize)
+		/// <summary>
+		/// Deserialize the data to a new instance of the target type, which this processor accepts.
+		/// </summary>
+		protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
 		{
-			this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
-
 			switch (dataToDeserialize)
 			{
 				case Guid _:
@@ -71,18 +90,25 @@ namespace ImpossibleOdds.Serialization.Processors
 			}
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanSerialize(object objectToSerialize)
+		/// <summary>
+		/// Does this processor accept the object to serialize?
+		/// </summary>
+		public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
 		{
+			definition.ThrowIfNull(nameof(definition));
+
 			return
 				(objectToSerialize is Guid) &&
-				(Definition.SupportedTypes.Contains(typeof(Guid)) || Definition.SupportedTypes.Contains(typeof(string)));
+				(definition.SupportedTypes.Contains(typeof(Guid)) || definition.SupportedTypes.Contains(typeof(string)));
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+		/// <summary>
+		/// Does this processor accept the data to deserialize to the target type?
+		/// </summary>
+		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
 		{
 			targetType.ThrowIfNull(nameof(targetType));
+			definition.ThrowIfNull(nameof(definition));
 			
 			return
 				(dataToDeserialize != null) &&

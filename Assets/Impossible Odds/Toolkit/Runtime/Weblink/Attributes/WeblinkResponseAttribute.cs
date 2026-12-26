@@ -13,12 +13,12 @@ namespace ImpossibleOdds.Weblink
 
 			if (!typeof(IWeblinkResponse).IsAssignableFrom(responseType))
 			{
-				throw new WeblinkException("Type {0} does not implement interface {1}.", responseType.Name, nameof(IWeblinkResponse));
+				throw new WeblinkException($"Type {responseType.Name} does not implement interface {nameof(IWeblinkResponse)}.");
 			}
 
 			if (responseType.IsInterface || responseType.IsAbstract)
 			{
-				throw new WeblinkException("Type {0} is not allowed to be abstract or an interface.", responseType.Name);
+				throw new WeblinkException($"Type {responseType.Name} is not allowed to be abstract or an interface.");
 			}
 
 			ResponseType = responseType;

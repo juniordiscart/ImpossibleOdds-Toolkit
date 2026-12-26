@@ -5,8 +5,17 @@ using ImpossibleOdds.Weblink;
 
 namespace ImpossibleOdds.Http
 {
+	/// <summary>
+	/// Handle for a HTTP request in transit.
+	/// The underlying web request is owned by the messenger: it remains available while the response callbacks
+	/// and events are being invoked, and is disposed afterwards. The outcome of the request (error state, response code
+	/// and error message) is preserved on the handle, so it can still be inspected after the web request is disposed.
+	/// </summary>
 	public class HttpMessageHandle : IWeblinkMessageHandle<IHttpRequest, IHttpResponse>, IDisposable
 	{
+		private bool isCompleted = false;
+		private bool isError = false;
+
 		/// <summary>
 		/// The request data.
 		/// </summary>
@@ -14,8 +23,10 @@ namespace ImpossibleOdds.Http
 
 		/// <summary>
 		/// The actual web request that was sent out.
+		/// Only available while the request is pending, and while the response callbacks and events are invoked.
+		/// It is null once the handle is disposed, which happens after it has completed, failed or got stopped.
 		/// </summary>
-		public UnityWebRequest WebRequest { get; }
+		public UnityWebRequest WebRequest { get; private set; }
 
 		/// <summary>
 		/// The response received.
@@ -23,39 +34,45 @@ namespace ImpossibleOdds.Http
 		public IHttpResponse Response { get; set; }
 
 		/// <summary>
-		/// True when a response has been received.
+		/// The HTTP response code, available once the handle is done.
 		/// </summary>
-		public bool IsDone
-		{
-#if UNITY_2020_2_OR_NEWER
-			get => (Response != null) || IsError;
-#else
-			get => ((WebRequest != null) && (WebRequest.isNetworkError || WebRequest.isHttpError)) || (Response != null);
-#endif
-		}
+		public long ResponseCode { get; private set; }
+
+		/// <summary>
+		/// The error message of the web request, if any, available once the handle is done.
+		/// </summary>
+		public string Error { get; private set; }
+
+		/// <summary>
+		/// True when the request has completed, failed, or was stopped before receiving a response.
+		/// </summary>
+		public bool IsDone => isCompleted || IsStopped;
+
+		/// <summary>
+		/// True if the request was stopped before it could complete.
+		/// </summary>
+		public bool IsStopped { get; private set; }
 
 		/// <summary>
 		/// True if an error occurred while sending the request.
 		/// </summary>
 		public bool IsError
 		{
-#if UNITY_2020_2_OR_NEWER
 			get
 			{
-				switch (WebRequest.result)
+				if (isCompleted)
 				{
-					case UnityWebRequest.Result.ConnectionError:
-					case UnityWebRequest.Result.ProtocolError:
-					case UnityWebRequest.Result.DataProcessingError:
-						return true;
-					default:
-						return false;
+					return isError;
+				}
+				else if (IsStopped || (WebRequest == null))
+				{
+					return false;
+				}
+				else
+				{
+					return IsWebRequestError(WebRequest);
 				}
 			}
-#else
-
-			get => (WebRequest != null) && (WebRequest.isNetworkError || WebRequest.isHttpError);
-#endif
 		}
 
 		/// <summary>
@@ -76,9 +93,16 @@ namespace ImpossibleOdds.Http
 			WebRequest = webRequest;
 		}
 
+		/// <summary>
+		/// Disposes the underlying web request, aborting it if it's still in progress.
+		/// </summary>
 		public void Dispose()
 		{
-			WebRequest.DisposeIfNotNull();
+			if (WebRequest != null)
+			{
+				WebRequest.Dispose();
+				WebRequest = null;
+			}
 		}
 
 		bool IEnumerator.MoveNext()
@@ -91,5 +115,60 @@ namespace ImpossibleOdds.Http
 		/// </summary>
 		void IEnumerator.Reset()
 		{ }
+
+		/// <summary>
+		/// Preserves the outcome of the finished web request on the handle and marks it as done.
+		/// </summary>
+		internal void MarkCompleted()
+		{
+			if (IsDone)
+			{
+				return;
+			}
+
+			if (WebRequest != null)
+			{
+				isError = IsWebRequestError(WebRequest);
+				ResponseCode = WebRequest.responseCode;
+				Error = WebRequest.error;
+			}
+
+			isCompleted = true;
+		}
+
+		/// <summary>
+		/// Aborts the web request, if it is still in progress, and marks the handle as stopped.
+		/// </summary>
+		internal void MarkStopped()
+		{
+			if (IsDone)
+			{
+				return;
+			}
+
+			if ((WebRequest != null) && !WebRequest.isDone)
+			{
+				WebRequest.Abort();
+			}
+
+			IsStopped = true;
+		}
+
+		private static bool IsWebRequestError(UnityWebRequest webRequest)
+		{
+#if UNITY_2020_2_OR_NEWER
+			switch (webRequest.result)
+			{
+				case UnityWebRequest.Result.ConnectionError:
+				case UnityWebRequest.Result.ProtocolError:
+				case UnityWebRequest.Result.DataProcessingError:
+					return true;
+				default:
+					return false;
+			}
+#else
+			return webRequest.isNetworkError || webRequest.isHttpError;
+#endif
+		}
 	}
 }

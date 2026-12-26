@@ -91,13 +91,13 @@ public class GetLeaderboardRequest : IHttpPostRequest
 }
 ```
 
-The above example would generate a URL to `https://my.domain.com/getleaderboard.php?debug=false&platform=steam` with a custom header in there called `gameVersion` with value `v1.0`.
+The above example would generate a URL to `https://my.domain.com/getleaderboard.php?debug=False&platform=steam` with a custom header in there called `gameVersion` with value `v1.0`.
 
 ### GET Requests
 
 `GET`-type requests mainly exist to ask the server to fetch resources, e.g. a leaderboard, an image or something else.
 
-To have your request object be picked up by the framework as a `GET` request, simply implement the `IHttpGetRequest`. It doesn't require you to actually implement anything extra. Its parameters are defined through the URL. So, any parameters should be added using the `HttpURLField` attribute as seen in the [URL & Headers section](#url-&-headers)
+To have your request object be picked up by the framework as a `GET` request, simply implement the `IHttpGetRequest` interface. It doesn't require you to actually implement anything extra. Its parameters are defined through the URL. So, any parameters should be added using the `HttpURLField` attribute as seen in the [URL & Headers section](#url--headers).
 
 ```cs
 public class GetLeaderboardRequest : IHttpGetRequest
@@ -129,10 +129,10 @@ This tool offers several other predefined and more specific kinds of `GET`-type 
 
 A `POST`-type request serves to send over some structured/complex data to the server and do something with it, e.g. a registration form, or updating a score on a leaderboard. It's not designed to send over big chunks of data like images, video or other forms of binary data, though. You'll read about those in an upcoming section.
 
-To have your object be recognized as a `POST`-type request by this framework, have it implement the `IHttpPostRequest` interface. This interface on its own does not force any additional properties or methods to be implemented but does allow you to define a complex set of parameters that will be set in the request's body. The default approach of this `POST`-type request implementation is to send over your data in the JSON format. As such, it takes a very similar approach as the [JSON tool][JsonTool] in this toolkit. You have have four attributes to work with to assist the tool in how to process your objects:
+To have your object be recognized as a `POST`-type request by this framework, have it implement the `IHttpPostRequest` interface. This interface on its own does not force any additional properties or methods to be implemented but does allow you to define a complex set of parameters that will be set in the request's body. The default approach of this `POST`-type request implementation is to send over your data in the JSON format. As such, it takes a very similar approach as the [JSON tool][JsonTool] in this toolkit. You have four attributes to work with to assist the tool in how to process your objects:
 
 * Use the `HttpBodyObject` attribute to process your object to a JSON object. It's assisted by the `HttpBodyField` attribute, which can define an optional, alternative name for the member.
-* The `HttpBodyArray` attribute to process your object a JSON array. It's assisted by the `HttpBodyIndex` attribute to define the index of a member in this list.
+* Use the `HttpBodyArray` attribute to process your object to a JSON array. It's assisted by the `HttpBodyIndex` attribute to define the index of a member in this list.
 
 **Note**: your `POST` request class itself should also be marked with either a `HttpBodyObject` or `HttpBodyArray` attribute as this object functions as the root for the parameters.
 
@@ -155,9 +155,9 @@ An example output of this data placed in the body of the request could be:
 
 ```json
 {
-	"leaderboardID": "f6675658-6a60-4fc2-9b49-412a6fd88165",
-	"nrOfEntries": 3,
-	"offset": 0
+	"LeaderboardId": "f6675658-6a60-4fc2-9b49-412a6fd88165",
+	"NrOfEntries": 3,
+	"Offset": 0
 }
 ```
 
@@ -224,9 +224,9 @@ The `IHttpResponse` interface is pretty bland though, and doesn't really define 
 
 * Use the `IHttpStructuredResponse` interface to define that the expected response data is formatted in a structured way, like JSON. See the [Structured Responses section](#structured-responses) for more details.
 * Use the `IHttpCustomResponse` interface for other kinds of data that might need your attention, such as compressed/zipped data that needs decompression, decoding, etc. See the [Custom Data Responses section](#custom-data-responses) for more information.
-* Use the `IHttpAudioClipResponse` interface when the response is an audio clip. This works in combination with `IHttpAudioClipRequest`. See the earlier [`GET` Requests section](#get-requests).
-* Use the `IHttpTextureResponse` interface when the response is a texture. This works in combination with `IHttpTextureRequest`. See the [`GET` Requests section](#get-requests).
-* Use the `IHttpAssetBundleResponse` interface when the response is an asset bundle. This works in combination with `IHttpAssetBundleRequest`. See the [`GET` Requests section](#get-requests).
+* Use the `IHttpAudioClipResponse` interface when the response is an audio clip. This works in combination with `IHttpGetAudioClipRequest`. See the earlier [`GET` Requests section](#get-requests).
+* Use the `IHttpTextureResponse` interface when the response is a texture. This works in combination with `IHttpGetTextureRequest`. See the [`GET` Requests section](#get-requests).
+* Use the `IHttpAssetBundleResponse` interface when the response is an asset bundle. This works in combination with `IHttpGetAssetBundleRequest`. See the [`GET` Requests section](#get-requests).
 
 **Note**: whichever of the above your response object implements, the result is only processed when the request didn't encounter a network or server error.
 
@@ -276,7 +276,9 @@ public class GetLeaderboardResponse : IHttpStructuredResponse
 
 ### Custom Data Responses
 
-When your response implements the `IHttpCustomResponse` interface, the framework expects you to process the response further. This might be necessary in case you need to unpack or decrypt the returned data. The `ProcessResponse` method will get called on the response object along with the `UnityWebRequest` that is associated with it. This allows you to take the raw data of the response and perform the actions that are necessary.
+When your response implements the `IHttpCustomResponse` interface, the framework expects you to process the response further. This might be necessary in case you need to unpack or decrypt the returned data. The `ProcessResponse` method will get called on the response object along with the `UnityWebRequest` that is associated with it. This allows you to take the raw data of the response and perform the actions that are necessary. An exception thrown by your `ProcessResponse` method is logged, and the response is passed on as it is.
+
+**Note**: the `UnityWebRequest` is owned by the messenger, and is disposed once all callbacks and events have been notified. Don't hold on to it after `ProcessResponse` returns.
 
 ```cs
 public class MyCustomResponse : IHttpCustomResponse
@@ -292,7 +294,7 @@ public class MyCustomResponse : IHttpCustomResponse
 
 When dealing with JSON data of a request's `POST`-body or its response, it's possible it may contain data with a chain of ancestor types. By default, no type information about the data being processed is taken into account. This means data returned in a response may not be fully reconstructible when received.
 
-This is where the `HttpType` attribute comes into play. You can place these at any of a base class in the hierarchy or interfaces. This attribute defines which child classes are eligible for including its type information in the serialized result. By default, the type's name will be used as a value for identification. However, you can provide a custom alias for the type by setting the `Value` property on the attribute. This also makes it more resilient to refactoring or name changes of the type.
+This is where the `HttpType` attribute comes into play. You can place these on any base class or interface in the hierarchy. This attribute defines which child classes are eligible for including its type information in the serialized result. By default, the type's name will be used as a value for identification. However, you can provide a custom alias for the type by setting the `Value` property on the attribute. This also makes it more resilient to refactoring or name changes of the type.
 
 ```cs
 [HttpType(typeof(RaceLeaderboard), Value="Race"),
@@ -302,18 +304,34 @@ public abstract class BaseLeaderboard
 	// Implementation details omitted...
 }
 
-public class RaceLeaderboard
+public class RaceLeaderboard : BaseLeaderboard
 {
 	// Treat score as a time value, with lower values being better.
 }
 
-public class FreestyleLeaderboard
+public class FreestyleLeaderboard : BaseLeaderboard
 {
 	// Treat score as an accumulated score of tricks, with higher values being better.
 }
 ```
 
 The default implementation will treat the request's `POST`-body and structured responses as JSON-formatted data. There are some additional features regarding how type information is presented and processed when dealing with such data, as described in the [JSON's tool type information description][JsonTypeInfo]. Summarized, you can set the `KeyOverride` property to override the default key being used to either save the type information under a different name, or have the key refer to an existing field from which it should infer the type. In the latter case, make sure the `Value` property is also set with the value that links type and value together.
+
+The default key under which the type information is saved, `jsi:type`, can be changed using the `TypeResolutionKey` property of the `HttpBodySerializationDefinition`. Create the definition with the key of your choice and pass it to a [custom message configurator](#advanced---customized-serialization), along with the URL and header definitions:
+
+```cs
+HttpBodySerializationDefinition bodyDefinition = new HttpBodySerializationDefinition();
+bodyDefinition.TypeResolutionKey = "$type";
+
+messenger.MessageConfigurator = new HttpMessenger.DefaultMessageConfigurator(
+	bodyDefinition,
+	new HttpURLSerializationDefinition(),
+	new HttpHeaderSerializationDefinition());
+```
+
+**Note**: changing the `TypeResolutionKey` while requests or responses are being processed with that definition can have unexpected results: part of the data may be processed with the old key and part with the new one. Set the key before the definition is used.
+
+For objects that are processed to a JSON array, use the `HttpTypeIndex` attribute instead. Its `IndexOverride` property defines at which index of the array the type information is stored.
 
 ## HTTP Messenger
 
@@ -335,7 +353,7 @@ public class HttpTest : MonoBehaviour
 
 	public void SendRequest(IHttpRequest request)
 	{
-		messenger.SendRequest(requestd);
+		messenger.SendRequest(request);
 	}
 
 	private void OnMessageCompleted(HttpMessageHandle message)
@@ -345,10 +363,16 @@ public class HttpTest : MonoBehaviour
 
 	private void OnMessageFailed(HttpMessageHandle message)
 	{
-		Log.Error("Message failed.");
+		Log.Error($"Message failed with response code {message.ResponseCode}: {message.Error}");
 	}
 }
 ```
+
+A few things worth knowing about sending requests:
+
+* The request is checked before anything is sent out. When it has no `HttpResponseType` attribute defined, or the type it refers to doesn't implement `IHttpResponse`, `SendRequest` throws an exception right away.
+* Requests are tracked by reference. Sending the same request object again while it's still pending returns the handle of the pending one, rather than sending it out a second time. Two different request objects are always sent separately, even when they hold the same data.
+* An exception thrown by one of your callbacks or event listeners is logged, and doesn't prevent the others from being notified.
 
 ### Message Handles
 
@@ -376,29 +400,65 @@ public class HttpTest : MonoBehaviour
 		// Wait for it to complete.
 		yield return messageHandle;
 
-		if (messageHandle.IsError)
+		if (messageHandle.IsStopped)
 		{
-			// Handle error.
+			// The request was stopped, there's no response.
 			yield break;
 		}
-		else if (messageHandle.IsDone)
+		else if (messageHandle.IsError)
 		{
-			// Use response.
-			IHttpResponse response = messageHandle.Response;
+			// Handle error.
+			Log.Error($"The request failed with response code {messageHandle.ResponseCode}: {messageHandle.Error}");
+			yield break;
 		}
+
+		// Use response.
+		IHttpResponse response = messageHandle.Response;
 	}
 }
 ```
 
-The handle also allows you to work with the actual instance of the `UnityWebRequest` through its `WebRequest` property. This way you can check up on any download progress of resources, or see what kind of error happened exactly.
+The handle exposes the following information about your request:
+
+* `IsDone` is true when the request has completed, failed, or was stopped.
+* `IsError` is true when the request encountered a network or server error.
+* `IsStopped` is true when the request was stopped before it could complete.
+* `ResponseCode` and `Error` hold the HTTP response code and the error message of the request, once it's done.
+* `Response` holds the processed response object. It is `null` when the request failed or was stopped.
+
+While the request is in progress, the handle also allows you to work with the actual instance of the `UnityWebRequest` through its `WebRequest` property, e.g. to check up on the download progress of resources. The messenger owns this web request: it remains available while the callbacks and events are invoked, and is disposed afterwards, after which the `WebRequest` property is `null`. So, when you check on a handle after it's done, use its `IsError`, `ResponseCode` and `Error` properties instead.
+
+### Stopping Requests
+
+A pending request can be cancelled using the messenger's `Stop` method, or all of them at once using `StopAll`. This aborts and disposes the web request, and marks its handle as stopped and done, so that any coroutine waiting on it can continue. No callbacks or events are invoked for a stopped request.
+
+```cs
+public class HttpTest : MonoBehaviour
+{
+	private HttpMessenger messenger = null;
+
+	private void Awake()
+	{
+		messenger = new HttpMessenger();
+	}
+
+	private void OnDestroy()
+	{
+		// Don't bother with any responses still underway.
+		messenger.StopAll();
+	}
+}
+```
+
+You can check whether a request is still underway using the `IsPending` method, and retrieve its handle using the `GetMessageHandle` or `TryGetMessageHandle` methods.
 
 ### Targeted Callbacks
 
 Another way to get notified is by registering your object to the messenger's _targeted callback_ mechanism. The advantage of using one of these callbacks over subscribing to events or using the message handle is that you can define methods that are interested only when a particular type of response is received, as well as getting direct access to the full type-casted request and received response. This saves you time trying to figure out what exactly came in.
 
-A method is marked as a targeted callback by placing the `HttpResponseCallback` attribute over the method. It takes the type of a _response_, which defines for which responses it will be called.
+A method is marked as a targeted callback by placing the `HttpResponseCallback` attribute over the method. It takes the type of a _response_, which defines for which responses it will be called. A callback is also invoked for responses deriving from that type.
 
-Finally, use the `RegisterCallback` method on the messenger to register your object for being interested in targeted callbacks.
+Finally, use the `RegisterCallback` method on the messenger to register your object for being interested in targeted callbacks. Use `RemoveCallback` when it's no longer interested.
 
 ```cs
 public class HttpTest : MonoBehaviour
@@ -413,7 +473,7 @@ public class HttpTest : MonoBehaviour
 
 	public void SendRequest(IHttpRequest request)
 	{
-		messenger.SendRequest(requestd);
+		messenger.SendRequest(request);
 	}
 
 	[HttpResponseCallback(typeof(GetLeaderboardResponse))]
@@ -421,7 +481,7 @@ public class HttpTest : MonoBehaviour
 	{
 		if (handle.IsError)
 		{
-			Log.Error("Something went wrong while fetching the leaderboard: {0}.", handle.WebRequest.error);
+			Log.Error($"Something went wrong while fetching the leaderboard: {handle.Error}.");
 		}
 		else
 		{
@@ -433,13 +493,15 @@ public class HttpTest : MonoBehaviour
 
 For these callbacks, the parameters can be in any order and every parameter is optional. So feel free to leave out any that you don't need from the parameter list. There are also no special restrictions imposed on the callback object in terms of interfaces or derived types. It can be just any kind of object!
 
+**Note**: targeted callbacks are invoked for failed requests as well, in which case the response parameter is `null`. Check the handle's `IsError` property before using the response.
+
 ### Advanced - Customized Serialization
 
 If you've examined the other tools in this toolkit, like the [JSON][JsonTool] and [Photon - WebRPC extension][WebRPCTool] tools, you might have noticed a great similarity between them and this HTTP tool in terms of structure, features and how they deal with objects. This is because they all use the same [_Serialization_][SerializationTool] framework for transforming data, but each with different sets of attributes that are specific to the tool.
 
 However, it would be a waste of time and resources to define different kinds of attributes on your objects when they serve the same purpose, just for a different tool. That's why the `HttpMessenger` allows you to switch out its serialization behaviour for a different one that better fits the purpose.
 
-This serialization behaviour of the messenger is defined by a _message configurator_ object, which you can provide during construction, or change later through the `MessageConfigurator` property. It defines how messages are processed and which serialization definitions are used.
+This serialization behaviour of the messenger is defined by a _message configurator_ object, which you can provide during construction, or change later through the `MessageConfigurator` property. It defines how messages are processed and which serialization definitions are used. Switching configurators while requests are still pending would leave them unable to complete, so the `MessageConfigurator` property throws an exception in that case. Stop any pending requests first, or wait for them to complete.
 
 ```cs
 public class HttpTest : MonoBehaviour
@@ -560,6 +622,13 @@ public class HttpTest : MonoBehaviour
 		messenger.onMessageFailed += OnMessageFailed;
 	}
 
+	private void OnDestroy()
+	{
+		// Stop any requests still underway. No callbacks are invoked for them.
+		messenger.StopAll();
+		messenger.RemoveCallback(this);
+	}
+
 	public void SendRequest(IHttpRequest request)
 	{
 		request.ThrowIfNull(nameof(request));
@@ -571,7 +640,7 @@ public class HttpTest : MonoBehaviour
 	{
 		if (handle.IsError)
 		{
-			Log.Error("Something went wrong while fetching the leaderboard: {0}.", handle.WebRequest.error);
+			Log.Error($"Something went wrong while fetching the leaderboard: {handle.Error}.");
 		}
 		else
 		{
@@ -586,7 +655,7 @@ public class HttpTest : MonoBehaviour
 
 	private void OnMessageFailed(HttpMessageHandle message)
 	{
-		Log.Error("Message failed.");
+		Log.Error($"Message failed with response code {message.ResponseCode}: {message.Error}");
 	}
 
 	private IEnumerator RoutineHandleMessage(IHttpRequest request)
@@ -596,16 +665,20 @@ public class HttpTest : MonoBehaviour
 		// Wait for it to complete.
 		yield return messageHandle;
 
-		if (messageHandle.IsError)
+		if (messageHandle.IsStopped)
 		{
-			// Handle error.
+			// The request was stopped, there's no response.
 			yield break;
 		}
-		else if (messageHandle.IsDone)
+		else if (messageHandle.IsError)
 		{
-			// Use response.
-			IHttpResponse response = messageHandle.Response;
+			// Handle error.
+			Log.Error($"The request failed with response code {messageHandle.ResponseCode}: {messageHandle.Error}");
+			yield break;
 		}
+
+		// Use response.
+		IHttpResponse response = messageHandle.Response;
 	}
 }
 ```

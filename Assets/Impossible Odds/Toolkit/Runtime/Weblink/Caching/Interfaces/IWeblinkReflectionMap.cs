@@ -1,9 +1,8 @@
 ﻿using System;
-using ImpossibleOdds.ReflectionCaching;
 
 namespace ImpossibleOdds.Weblink.Caching
 {
-	public interface IWeblinkReflectionMap : IReflectionMap
+	public interface IWeblinkReflectionMap
 	{
 		/// <summary>
 		/// Get the targeted callbacks with the given attribute type.

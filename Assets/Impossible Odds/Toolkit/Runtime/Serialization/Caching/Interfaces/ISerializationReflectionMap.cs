@@ -1,17 +1,32 @@
 ﻿using System;
 using System.Reflection;
-using ImpossibleOdds.ReflectionCaching;
 
 namespace ImpossibleOdds.Serialization.Caching
 {
-	public interface ISerializationReflectionMap : IReflectionMap
+	public interface ISerializationReflectionMap
 	{
 		/// <summary>
-		/// Get the type resolve parameters defined for this type.
+		/// The type the reflection map applies to.
+		/// </summary>
+		Type Type
+		{
+			get;
+		}
+
+		/// <summary>
+		/// Get the type resolve parameters that relate to this type: those that resolve to this type or one of its base types (to insert type information when serializing),
+		/// and those that resolve to one of its sub-types (to find the type when deserializing). Parameters may be declared on this type, its base types, its interfaces, or its sub-types.
 		/// </summary>
 		/// <param name="attributeType">Type of the type resolve parameter to look for.</param>
 		/// <returns>All type resolve parameters that match the type requirement.</returns>
 		ITypeResolutionParameter[] GetTypeResolutionParameters(Type attributeType);
+
+		/// <summary>
+		/// Checks whether this type, or one of its base types, is marked with the attribute.
+		/// </summary>
+		/// <param name="attributeType">Type of the attribute to look for.</param>
+		/// <returns>True if the type is marked with the attribute, false otherwise.</returns>
+		bool IsMarkedWith(Type attributeType);
 
 		/// <summary>
 		/// Get all serializable members on this type with the defined attribute.
@@ -21,19 +36,12 @@ namespace ImpossibleOdds.Serialization.Caching
 		ISerializableMember[] GetSerializableMembers(Type attributeType);
 
 		/// <summary>
-		/// Get all serializable members on this type with the defined attribute.
-		/// This will filter out any members with matching attributes on base classes.
+		/// Get all serializable members on this type with the defined attribute, of which at most one member writes to each location (key or index) in the serialized data.
+		/// When multiple members across the type chain write to the same location, the one on the most concrete type is kept.
 		/// </summary>
 		/// <param name="attributeType">The serialization attribute to filter for.</param>
 		/// <returns>All unique members with the serialization attribute defined.</returns>
 		ISerializableMember[] GetUniqueSerializableMembers(Type attributeType);
-
-		/// <summary>
-		/// Get all members that are considered to be required during (de)serialization.
-		/// </summary>
-		/// <param name="attributeType">The attribute that marks a member as a required parameter during (de)serialization.</param>
-		/// <returns>All required members with the attribute defined.</returns>
-		IRequiredSerializableMember[] GetRequiredMembers(Type attributeType);
 
 		/// <summary>
 		/// Checks whether the member is considered to be required during (de)serialization.

@@ -64,14 +64,28 @@ namespace ImpossibleOdds.Serialization.Caching
 			return !isValueTypeConstrained || SerializationUtilities.PassesElementTypeRestriction(value, valueType);
 		}
 
-		public object PostProcessKey(object key)
+		/// <summary>
+		/// Attempts to process the key to one of a type that is compatible with the dictionary's key type, if any.
+		/// </summary>
+		/// <param name="key">The key to process to a compatible key.</param>
+		/// <param name="formatProvider">The format provider for culture-dependent conversions. The invariant culture is used when null.</param>
+		/// <returns>A processed key that is compatible with the key type of the dictionary.</returns>
+		/// <exception cref="SerializationException">The key can't be converted to the key type.</exception>
+		public object PostProcessKey(object key, IFormatProvider formatProvider = null)
 		{
-			return !PassesKeyTypeRestriction(key) ? SerializationUtilities.PostProcessValue(key, keyType) : key;
+			return !PassesKeyTypeRestriction(key) ? SerializationUtilities.PostProcessValue(key, keyType, formatProvider) : key;
 		}
 
-		public object PostProcessValue(object value)
+		/// <summary>
+		/// Attempts to process the value to one of a type that is compatible with the dictionary's value type, if any.
+		/// </summary>
+		/// <param name="value">The value to process to a compatible value.</param>
+		/// <param name="formatProvider">The format provider for culture-dependent conversions. The invariant culture is used when null.</param>
+		/// <returns>A processed value that is compatible with the value type of the dictionary.</returns>
+		/// <exception cref="SerializationException">The value can't be converted to the value type.</exception>
+		public object PostProcessValue(object value, IFormatProvider formatProvider = null)
 		{
-			return !PassesValueTypeRestriction(value) ? SerializationUtilities.PostProcessValue(value, valueType) : value;
+			return !PassesValueTypeRestriction(value) ? SerializationUtilities.PostProcessValue(value, valueType, formatProvider) : value;
 		}
 	}
 }

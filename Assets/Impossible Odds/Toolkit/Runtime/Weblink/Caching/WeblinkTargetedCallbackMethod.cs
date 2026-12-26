@@ -4,7 +4,7 @@ using ImpossibleOdds.ReflectionCaching;
 
 namespace ImpossibleOdds.Weblink.Caching
 {
-	public class WeblinkTargetedCallbackMethod : ITargetedCallback
+	public sealed class WeblinkTargetedCallbackMethod : ITargetedCallback
 	{
 		public WeblinkTargetedCallbackMethod(MethodInfo callbackMethod, Attribute callbackAttribute)
 		{
@@ -17,7 +17,7 @@ namespace ImpossibleOdds.Weblink.Caching
 			}
 			else
 			{
-				throw new ReflectionCachingException("The attribute defining a targeted callback does not implement the {0} interface.", callbackAttribute.GetType().Name);
+				throw new ReflectionCachingException($"The attribute defining a targeted callback does not implement the {callbackAttribute.GetType().Name} interface.");
 			}
 
 			Method = callbackMethod;
@@ -31,14 +31,10 @@ namespace ImpossibleOdds.Weblink.Caching
 		/// <inheritdoc />
 		public ParameterInfo[] Parameters { get; }
 
-		/// <inheritdoc />
-		MemberInfo IMemberAttributePair.Member => Method;
-
-		/// <inheritdoc />
+		/// <summary>
+		/// The callback attribute applied on the method.
+		/// </summary>
 		public Attribute Attribute { get; }
-
-		/// <inheritdoc />
-		public Type AttributeType => Attribute.GetType();
 
 		/// <inheritdoc />
 		public Type ResponseType { get; }

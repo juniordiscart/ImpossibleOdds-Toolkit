@@ -52,35 +52,35 @@
 		[OnXmlSerializing]
 		private void OnSerializing()
 		{
-			SerializationLog.AppendLine(string.Format("Serializing actor with name {0}.", Name));
+			SerializationLog.AppendLine($"Serializing actor with name {Name}.");
 			rawPictureData = (picture != null) ? picture.EncodeToPNG() : null;
 		}
 
 		[OnXmlSerialized]
 		private void OnSerialized()
 		{
-			SerializationLog.AppendLine(string.Format("Serialized actor with name {0}.", Name));
+			SerializationLog.AppendLine($"Serialized actor with name {Name}.");
 			rawPictureData = null;  // Clear the data again after serialization.
 		}
 
 		[OnXmlDeserializing]
 		private void OnDeserializing()
 		{
-			SerializationLog.AppendLine(string.Format("Deserializing actor. No name available yet."));
+			SerializationLog.AppendLine("Deserializing actor. No name available yet.");
 			rawPictureData = null;  // Clear the data before deserialization.
 		}
 
 		[OnXmlDeserialized]
 		private void OnDeserialized()
 		{
-			SerializationLog.AppendLine(string.Format("Deserialized actor with name {0}.", Name));
+			SerializationLog.AppendLine($"Deserialized actor with name {Name}.");
 
 			if ((rawPictureData != null) && (rawPictureData.Length > 0))
 			{
 				picture = new Texture2D(2, 2);
 				picture.LoadImage(rawPictureData);
 				rawPictureData = null;  // Clear the data as we don't need it anymore now.
-				SerializationLog.AppendLine(string.Format("Actor {0} has a profile picture of size {1}x{2}.", Name, picture.width, picture.height));
+				SerializationLog.AppendLine($"Actor {Name} has a profile picture of size {picture.width}x{picture.height}.");
 			}
 		}
 	}

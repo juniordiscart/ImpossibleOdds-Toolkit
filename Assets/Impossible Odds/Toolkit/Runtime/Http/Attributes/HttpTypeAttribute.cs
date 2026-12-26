@@ -4,7 +4,7 @@ using ImpossibleOdds.Serialization;
 namespace ImpossibleOdds.Http
 {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct, AllowMultiple = true)]
-	public class HttpTypeAttribute : Attribute, ILookupTypeResolutionParameter
+	public sealed class HttpTypeAttribute : Attribute, ILookupTypeResolutionParameter
 	{
 		/// <inheritdoc />
 		public Type Target { get; }

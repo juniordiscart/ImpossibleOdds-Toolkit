@@ -4,7 +4,7 @@ using ImpossibleOdds.Serialization;
 
 namespace ImpossibleOdds.Json
 {
-    public class JsonSequenceConfiguration : SequenceSerializationConfiguration<JsonArrayAttribute, JsonSequenceAttribute>
+    public class JsonSequenceConfiguration : SequenceSerializationConfiguration<JsonArrayAttribute, JsonIndexAttribute>
     {
         public JsonSequenceConfiguration()
             : base((i) => new List<object>(i))

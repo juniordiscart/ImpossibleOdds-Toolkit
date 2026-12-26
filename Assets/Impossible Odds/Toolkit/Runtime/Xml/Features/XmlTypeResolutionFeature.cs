@@ -18,7 +18,7 @@ namespace ImpossibleOdds.Xml
         public XName TypeResolutionKey => XNamespace.Get(XmlSchemaURL) + XmlTypeKey;
 
         /// <inheritdoc />
-        public Type FindTypeInSourceData(Type baseType, XElement sourceData, IXmlSerializationDefinition definition)
+        public Type FindTypeInSourceData(Type baseType, XElement sourceData, IXmlSerializationDefinition definition, in SerializationContext context)
         {
             baseType.ThrowIfNull(nameof(baseType));
             sourceData.ThrowIfNull(nameof(sourceData));
@@ -38,12 +38,7 @@ namespace ImpossibleOdds.Xml
                     continue;
                 }
 
-                XmlTypeAttribute xmlTypeAttr = typeResolutionParameter switch
-                {
-                    XmlTypeAttribute xmlAttr => xmlAttr,
-                    IInvertedTypeResolutionParameter inverted => (XmlTypeAttribute)inverted.OriginalParameter,
-                    _ => throw new ArgumentOutOfRangeException(typeResolutionParameter.GetType().Name)
-                };
+                XmlTypeAttribute xmlTypeAttr = XmlUtilities.GetXmlTypeAttribute(typeResolutionParameter) ?? throw new ArgumentOutOfRangeException(typeResolutionParameter.GetType().Name);
 
                 // Fetch the type data from either a defined element or attribute in the source data.
                 XName processedKey = xmlTypeAttr.KeyOverride ?? TypeResolutionKey;
@@ -62,7 +57,7 @@ namespace ImpossibleOdds.Xml
 
                 // Compare the values.
                 object typeParameterValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
-                string processedValue = SerializationUtilities.PostProcessValue<string>(Serializer.Serialize(typeParameterValue, definition));
+                string processedValue = SerializationUtilities.PostProcessValue<string>(Serializer.Serialize(typeParameterValue, context), context.Definition.FormatProvider);
                 if (!Equals(sourceTypeValue, processedValue))
                 {
                     continue;
@@ -74,20 +69,27 @@ namespace ImpossibleOdds.Xml
             // If a different type was found other than the original, then attempt to search further.
             if (baseType != resolvedType)
             {
-                resolvedType = FindTypeInSourceData(resolvedType, sourceData, definition);
+                resolvedType = FindTypeInSourceData(resolvedType, sourceData, definition, context);
             }
 
             return resolvedType;
         }
 
         /// <inheritdoc />
-        public void InsertTypeInData(Type sourceType, XElement serializedData, IXmlSerializationDefinition definition)
+        public void InsertTypeInData(Type sourceType, XElement serializedData, IXmlSerializationDefinition definition, in SerializationContext context)
         {
             sourceType.ThrowIfNull(nameof(sourceType));
             serializedData.ThrowIfNull(nameof(serializedData));
             definition.ThrowIfNull(nameof(definition));
 
             ITypeResolutionParameter[] typeResolutionParameters = SerializationUtilities.GetTypeMap(sourceType).GetTypeResolutionParameters(TypeResolutionAttribute);
+
+            // Most types don't define any type information, so don't create anything for them.
+            if (typeResolutionParameters.Length == 0)
+            {
+                return;
+            }
+
             Dictionary<object, Type> insertedTypeInfo = new Dictionary<object, Type>();
 
             foreach (ITypeResolutionParameter typeResolutionParameter in typeResolutionParameters)
@@ -97,12 +99,7 @@ namespace ImpossibleOdds.Xml
                     continue;
                 }
 
-                XmlTypeAttribute xmlTypeAttr = typeResolutionParameter switch
-                {
-                    XmlTypeAttribute xmlAttr => xmlAttr,
-                    IInvertedTypeResolutionParameter inverted => (XmlTypeAttribute)inverted.OriginalParameter,
-                    _ => throw new ArgumentOutOfRangeException(typeResolutionParameter.GetType().Name)
-                };
+                XmlTypeAttribute xmlTypeAttr = XmlUtilities.GetXmlTypeAttribute(typeResolutionParameter) ?? throw new ArgumentOutOfRangeException(typeResolutionParameter.GetType().Name);
 
                 XName typeKey = xmlTypeAttr.KeyOverride ?? TypeResolutionKey;
 
@@ -119,15 +116,16 @@ namespace ImpossibleOdds.Xml
                 object typeValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
                 insertedTypeInfo[typeKey] = typeResolutionParameter.Target;
 
+                // Set, rather than add, so that the value of a more closely related type replaces the one inserted before it.
                 if (xmlTypeAttr.SetAsElement)
                 {
-                    typeValue = Serializer.Serialize(typeValue, definition);
-                    serializedData.Add(new XElement(typeKey, typeValue));
+                    typeValue = Serializer.Serialize(typeValue, context);
+                    serializedData.SetElementValue(typeKey, typeValue);
                 }
                 else
                 {
-                    typeValue = Serializer.Serialize(typeValue, definition.AttributeSerializationDefinition);
-                    typeValue = SerializationUtilities.PostProcessValue<string>(typeValue);
+                    typeValue = Serializer.Serialize(typeValue, context.WithDefinition(definition.AttributeSerializationDefinition));
+                    typeValue = SerializationUtilities.PostProcessValue<string>(typeValue, definition.AttributeSerializationDefinition.FormatProvider);
                     serializedData.SetAttributeValue(typeKey, typeValue);
                 }
             }

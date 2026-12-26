@@ -4,7 +4,7 @@ using ImpossibleOdds.Serialization;
 namespace ImpossibleOdds.Json
 {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct, AllowMultiple = true)]
-	public class JsonTypeAttribute : Attribute, ILookupTypeResolutionParameter
+	public sealed class JsonTypeAttribute : Attribute, ILookupTypeResolutionParameter
 	{
 		/// <inheritdoc />
 		public Type Target { get; }

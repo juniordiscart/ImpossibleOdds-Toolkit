@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using ImpossibleOdds.Serialization.Caching;
 
 namespace ImpossibleOdds.Serialization
@@ -22,28 +21,40 @@ namespace ImpossibleOdds.Serialization
             }
 
             TypeResolutionAttribute = typeOfTypeResolutionAttribute;
-            TypeResolutionKey = typeResolutionKey;
+            this.typeResolutionKey = typeResolutionKey;
         }
+
+        private object typeResolutionKey;
 
         /// <inheritdoc />
         public Type TypeResolutionAttribute { get; }
 
-        /// <inheritdoc />
-        public object TypeResolutionKey { get; }
+        /// <summary>
+        /// The key where the type information will be placed at in the look-up data structure.
+        /// Changing the key while data is being (de)serialized with this feature can have unexpected results.
+        /// </summary>
+        public object TypeResolutionKey
+        {
+            get => typeResolutionKey;
+            set
+            {
+                value.ThrowIfNull(nameof(value));
+                typeResolutionKey = value;
+            }
+        }
 
         /// <inheritdoc />
-        public Type FindTypeInSourceData(Type targetType, IDictionary sourceData, ISerializationDefinition definition)
+        public Type FindTypeInSourceData(Type targetType, IDictionary sourceData, in SerializationContext context)
         {
             targetType.ThrowIfNull(nameof(targetType));
             sourceData.ThrowIfNull(nameof(sourceData));
-            definition.ThrowIfNull(nameof(definition));
 
             DictionaryCollectionTypeInfo sourceCollectionInfo = SerializationUtilities.GetCollectionTypeInfo(sourceData);
             ITypeResolutionParameter[] typeResolutionParameters = SerializationUtilities.GetTypeMap(targetType).GetTypeResolutionParameters(TypeResolutionAttribute);
 
             Type resolvedType = targetType;
 
-            foreach (ILookupTypeResolutionParameter typeResolutionParameter in typeResolutionParameters.Cast<ILookupTypeResolutionParameter>())
+            foreach (ILookupTypeResolutionParameter typeResolutionParameter in typeResolutionParameters)
             {
                 // If we're considering the same type again, or the type would be a step backwards, then don't bother checking further.
                 if ((typeResolutionParameter.Target == resolvedType) ||
@@ -55,7 +66,7 @@ namespace ImpossibleOdds.Serialization
 
                 // Process the key
                 object processedKey = typeResolutionParameter.KeyOverride ?? TypeResolutionKey;
-                processedKey = sourceCollectionInfo.PostProcessKey(Serializer.Serialize(processedKey, definition));
+                processedKey = sourceCollectionInfo.PostProcessKey(Serializer.Serialize(processedKey, context), context.Definition.FormatProvider);
 
                 // Check that the key exists in the source data.
                 if (!sourceData.Contains(processedKey) || (sourceData[processedKey] == null))
@@ -65,7 +76,7 @@ namespace ImpossibleOdds.Serialization
 
                 // Process the value on the attribute and try to match it with the entry in the source data.
                 object processedValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
-                processedValue = sourceCollectionInfo.PostProcessValue(Serializer.Serialize(processedValue, definition));
+                processedValue = sourceCollectionInfo.PostProcessValue(Serializer.Serialize(processedValue, context), context.Definition.FormatProvider);
 
                 if (!Equals(sourceData[processedKey], processedValue))
                 {
@@ -78,24 +89,30 @@ namespace ImpossibleOdds.Serialization
             // If a different type was found other than the original, then attempt to search further.
             if (targetType != resolvedType)
             {
-                resolvedType = FindTypeInSourceData(resolvedType, sourceData, definition);
+                resolvedType = FindTypeInSourceData(resolvedType, sourceData, context);
             }
 
             return resolvedType;
         }
 
         /// <inheritdoc />
-        public void InsertTypeInData(Type sourceType, IDictionary serializedData, ISerializationDefinition definition)
+        public void InsertTypeInData(Type sourceType, IDictionary serializedData, in SerializationContext context)
         {
             sourceType.ThrowIfNull(nameof(sourceType));
             serializedData.ThrowIfNull(nameof(serializedData));
-            definition.ThrowIfNull(nameof(definition));
 
             DictionaryCollectionTypeInfo collectionInfo = SerializationUtilities.GetCollectionTypeInfo(serializedData);
             ITypeResolutionParameter[] typeResolutionParameters = SerializationUtilities.GetTypeMap(sourceType).GetTypeResolutionParameters(TypeResolutionAttribute);
+
+            // Most types don't define any type information, so don't create anything for them.
+            if (typeResolutionParameters.Length == 0)
+            {
+                return;
+            }
+
             Dictionary<object, Type> insertedTypeInfo = new Dictionary<object, Type>(typeResolutionParameters.Length);
 
-            foreach (ILookupTypeResolutionParameter typeResolutionParameter in typeResolutionParameters.Cast<ILookupTypeResolutionParameter>())
+            foreach (ILookupTypeResolutionParameter typeResolutionParameter in typeResolutionParameters)
             {
                 if (!typeResolutionParameter.Target.IsAssignableFrom(sourceType))
                 {
@@ -103,7 +120,7 @@ namespace ImpossibleOdds.Serialization
                 }
 
                 object typeKey = typeResolutionParameter.KeyOverride ?? TypeResolutionKey;
-                typeKey = Serializer.Serialize(typeKey, definition);
+                typeKey = Serializer.Serialize(typeKey, context);
 
                 // If the information was already present before this function added the type information,
                 // then the type information is assumed to be part of the object's serialized data already and won't be modified.
@@ -115,8 +132,8 @@ namespace ImpossibleOdds.Serialization
                 }
 
                 object typeValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
-                typeValue = Serializer.Serialize(typeValue, definition);
-                SerializationUtilities.InsertInLookup(serializedData, collectionInfo, typeKey, typeValue);
+                typeValue = Serializer.Serialize(typeValue, context);
+                SerializationUtilities.InsertInLookup(serializedData, collectionInfo, typeKey, typeValue, context.Definition.FormatProvider);
                 insertedTypeInfo[typeKey] = typeResolutionParameter.Target;
             }
         }

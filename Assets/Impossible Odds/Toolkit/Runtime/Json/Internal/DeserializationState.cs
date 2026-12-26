@@ -6,11 +6,20 @@ namespace ImpossibleOdds.Json
 {
 	internal struct DeserializationState
 	{
-		public ISerializationDefinition definition;
+		/// <summary>
+		/// The context of the (de)serialization, of which the reader checks the cancellation token.
+		/// </summary>
+		public SerializationContext context;
 		public ILookupSerializationConfiguration lookupConfiguration;
 		public ISequenceSerializationConfiguration sequenceConfiguration;
 		public TextReader reader;
 		public StringBuilder buffer;
+
+		/// <summary>
+		/// The nesting depth of the arrays and objects being read. The state is passed by value, so each level has its own.
+		/// </summary>
+		public int depth;
+		public int maxDepth;
 
 		/// <summary>
 		/// Is the reader done reading?

@@ -5,11 +5,11 @@
 	[HttpBodyArray]
 	public class LeaderboardEntry
 	{
-		[HttpBodySequence(0)]
+		[HttpBodyIndex(0)]
 		private int rank = 0;
-		[HttpBodySequence(1)]
+		[HttpBodyIndex(1)]
 		private int playerId = 0;
-		[HttpBodySequence(2)]
+		[HttpBodyIndex(2)]
 		private int score = 0;
 
 		public int Rank

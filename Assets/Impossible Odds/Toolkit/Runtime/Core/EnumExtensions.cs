@@ -31,7 +31,7 @@ namespace ImpossibleOdds
 		/// </summary>
 		public static void ClearDisplayNameCache()
 		{
-			DisplayNameCache.cache.Clear();
+			DisplayNameCache.Clear();
 		}
 	}
 }

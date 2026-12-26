@@ -18,306 +18,200 @@ namespace ImpossibleOdds.ReflectionCaching
 		/// </summary>
 		public const MemberTypes DefaultMemberTypes = MemberTypes.Field | MemberTypes.Property | MemberTypes.Method;
 
-		private static readonly Type ObjectType = typeof(object);
-		private static readonly ConcurrentDictionary<int, ConcurrentBag<object[]>> CallbackParameterPool = new ConcurrentDictionary<int, ConcurrentBag<object[]>>();
+		private static readonly ConcurrentDictionary<Type, TypeDefinedAttribute[]> TypesWithAttributeCache = new ConcurrentDictionary<Type, TypeDefinedAttribute[]>();
 
 		/// <summary>
-		/// Finds the attributes of the given type defined on the target type. Optionally also includes those defined on the implemented interfaces.
+		/// Finds the attributes of the given type defined on the target type and its base types. Optionally also includes those defined on the implemented interfaces.
 		/// The returned set matches each attribute to the type that has it defined.
 		/// </summary>
 		/// <param name="targetType">The type on which to search for attributes.</param>
-		/// <param name="attributeType">The attribute that should be present on the members of the type.</param>
+		/// <param name="attributeType">The type of attribute to search for.</param>
 		/// <param name="includeInterfaces">Should implemented interfaces also be searched for the attribute?</param>
-		/// <returns>The set of attributes defined on the type and its implemented interfaces.</returns>
-		public static IEnumerable<(Type, Attribute)> FindAllTypeDefinedAttributes(Type targetType, Type attributeType, bool includeInterfaces)
+		/// <returns>The set of attributes defined on the type, its base types and its implemented interfaces.</returns>
+		public static IEnumerable<TypeDefinedAttribute> FindAllTypeDefinedAttributes(Type targetType, Type attributeType, bool includeInterfaces)
 		{
 			targetType.ThrowIfNull(nameof(targetType));
 			attributeType.ThrowIfNull(nameof(attributeType));
 
-			IEnumerable<(Type, Attribute)> typeDefinedAttributes = Enumerable.Empty<(Type, Attribute)>();
-
-			Type typeIterator = targetType;
-			while (typeIterator != null)
+			List<TypeDefinedAttribute> result = new List<TypeDefinedAttribute>();
+			for (Type type = targetType; type != null; type = type.BaseType)
 			{
-				Type iterator = typeIterator;
-				typeDefinedAttributes = typeDefinedAttributes.Concat(Attribute.GetCustomAttributes(targetType, attributeType, false).Select(attr => (iterator, attr)));
-				typeIterator = typeIterator.BaseType;
+				AddTypeDefinedAttributes(type, attributeType, result);
 			}
 
-			return
-				includeInterfaces ?
-					typeDefinedAttributes.Concat(FindAllInterfaceDefinedAttributes(targetType, attributeType)) :
-					typeDefinedAttributes;
-		}
-
-		/// <summary>
-		/// Finds all the attributes defined in interfaces implemented by the target type. 
-		/// </summary>
-		/// <param name="targetType">The target type for which to find the attributes in the implemented interfaces.</param>
-		/// <param name="attributeType">The type of the attribute to search for.</param>
-		/// <returns>A set of tuples of attributes along with the interface type that defined the attribute.</returns>
-		public static IEnumerable<(Type, Attribute)> FindAllInterfaceDefinedAttributes(Type targetType, Type attributeType)
-		{
-			targetType.ThrowIfNull(nameof(targetType));
-			attributeType.ThrowIfNull(nameof(attributeType));
-
-			IEnumerable<(Type, Attribute)> interfaceDefineAttributes = Enumerable.Empty<(Type, Attribute)>();
-			return targetType.GetInterfaces()
-				.Aggregate(interfaceDefineAttributes, (current, iType) => current.Union(Attribute.GetCustomAttributes(iType, attributeType, false)
-					.Select(a => (iType, a))));
-		}
-
-		/// <summary>
-		/// Finds the attributes of the given type defined in sub-types of the target type, excluding those on the target type itself.
-		/// The returned set matches each attribute to the type that has it defined.
-		/// </summary>
-		/// <param name="targetType">The type on which to search for attributes.</param>
-		/// <param name="attributeType">The attribute that should be present on the members of the type.</param>
-		/// <param name="includeInterfaces">Should implemented interfaces also be searched for the attribute?</param>
-		/// <returns>The set of attributes defined on sub-types of the target type and its implemented interfaces.</returns>
-		public static IEnumerable<(Type, Attribute)> FindAllTypeDefinedAttributesInSubTypes(Type targetType, Type attributeType, bool includeInterfaces)
-		{
-			targetType.ThrowIfNull(nameof(targetType));
-			attributeType.ThrowIfNull(nameof(attributeType));
-
-			// Find all types that can be assigned to the target type.
-			IEnumerable<Type> allAssignableTypes = Enumerable.Empty<Type>();
-			allAssignableTypes = AppDomain.CurrentDomain.GetAssemblies()
-				.Aggregate(allAssignableTypes, (current, assembly) => current.Concat(assembly.GetTypes()
-					.Where(t => targetType.IsAssignableFrom(t) && (t != targetType))));
-
-			Type[] baseImplementedInterfaces = null;
 			if (includeInterfaces)
 			{
-				baseImplementedInterfaces = targetType.GetInterfaces();
-
-				// If the target type itself is an interface, then add it to the set, as it is used for exclusion later on.
-				if (targetType.IsInterface)
+				foreach (Type interfaceType in targetType.GetInterfaces())
 				{
-					baseImplementedInterfaces = baseImplementedInterfaces.Append(targetType).ToArray();
+					AddTypeDefinedAttributes(interfaceType, attributeType, result);
 				}
 			}
 
-			// Go over each type and find the attributes.
-			IEnumerable<(Type, Attribute)> typeDefinedAttributes = Enumerable.Empty<(Type, Attribute)>();
-			foreach (Type subType in allAssignableTypes)
+			return result;
+		}
+
+		/// <summary>
+		/// Finds all types, across all loaded assemblies, that have the given attribute defined on them.
+		/// The result is computed once per attribute type and cached: only assemblies that are loaded at that moment are searched.
+		/// </summary>
+		/// <param name="attributeType">The type of attribute to search for.</param>
+		/// <returns>The set of attributes matched to the type that has it defined.</returns>
+		public static IReadOnlyList<TypeDefinedAttribute> FindAllTypesWithAttribute(Type attributeType)
+		{
+			attributeType.ThrowIfNull(nameof(attributeType));
+
+			if (!TypesWithAttributeCache.TryGetValue(attributeType, out TypeDefinedAttribute[] result))
 			{
-				typeDefinedAttributes =
-					typeDefinedAttributes
-						.Union(Attribute.GetCustomAttributes(subType, attributeType, false)
-							.Select(a => (subType, a)));
-
-				if (!includeInterfaces)
-				{
-					continue;
-				}
-
-				typeDefinedAttributes =
-					subType.GetInterfaces()
-						.Except(baseImplementedInterfaces)
-						.Aggregate(typeDefinedAttributes, (current, iType) => current.Union(Attribute.GetCustomAttributes(iType, attributeType, false)
-							.Select(a => (iType, a))));
+				result = TypesWithAttributeCache.GetOrAdd(attributeType, ScanAssembliesForAttribute(attributeType));
 			}
 
-			return typeDefinedAttributes;
+			return result;
+		}
+
+		/// <summary>
+		/// Clears the cached results of <see cref="FindAllTypesWithAttribute"/>.
+		/// Call this after loading additional assemblies at runtime, so that their types are found as well.
+		/// </summary>
+		public static void ClearCache()
+		{
+			TypesWithAttributeCache.Clear();
 		}
 
 		/// <summary>
 		/// Finds all members with the given attribute across the type chain.
+		/// Members that are overridden are only returned once, as their most concrete implementation.
 		/// </summary>
 		/// <param name="targetType">The type on which to search for members.</param>
 		/// <param name="attributeType">The attribute that should be present on the members of the type.</param>
-		/// <param name="includeInterfaces">Include members found </param>
+		/// <param name="includeInterfaces">Include members found on the implemented interfaces.</param>
 		/// <param name="memberFilter">What members should be included in the result.</param>
 		/// <param name="bindingFlags">What binding flags should be used for the members.</param>
 		/// <returns>The set of members that have the attribute defined.</returns>
 		public static IEnumerable<MemberInfo> FindAllMembersWithAttribute(Type targetType, Type attributeType, bool includeInterfaces, MemberTypes memberFilter = DefaultMemberTypes, BindingFlags bindingFlags = DefaultBindingFlags)
 		{
-			IEnumerable<MemberInfo> membersWithAttribute = Enumerable.Empty<MemberInfo>();
+			targetType.ThrowIfNull(nameof(targetType));
+			attributeType.ThrowIfNull(nameof(attributeType));
 
-			Type itType = targetType;
-			while ((itType != ObjectType) && (itType != null))
+			List<MemberInfo> result = new List<MemberInfo>();
+			HashSet<object> foundOverrides = new HashSet<object>();
+
+			// Go from the most concrete type to its base types, so that the most concrete implementation of an overridden member is found first.
+			// Each level only returns what it declares itself, which includes its private members.
+			for (Type type = targetType; (type != null) && (type != typeof(object)); type = type.BaseType)
 			{
-				membersWithAttribute = membersWithAttribute
-					.Union(
-						itType
-							.GetMembers(bindingFlags | BindingFlags.DeclaredOnly) // Because we're going down the type chain anyway, we only get what is defined on this type.
-							.Where(m => memberFilter.HasMemberFlag(m.MemberType) && Attribute.IsDefined(m, attributeType, true)));
-
-				itType = itType.BaseType;
-			}
-
-			if (!includeInterfaces)
-			{
-				return membersWithAttribute;
-			}
-
-			return targetType.GetInterfaces()
-				.Aggregate(membersWithAttribute, (current, iType) => current.Union(iType.GetMembers(bindingFlags)
-					.Where(m => memberFilter.HasMemberFlag(m.MemberType) && Attribute.IsDefined(m, attributeType, true))));
-		}
-
-		/// <summary>
-		/// Get a parameter list to invoke a method.
-		/// </summary>
-		/// <param name="length">The length of the parameter list to retrieve.</param>
-		/// <returns>An array with the required amount of slots to invoke a method.</returns>
-		public static object[] GetParameterInvocationList(int length)
-		{
-			if (length < 0)
-			{
-				throw new ArgumentOutOfRangeException($"A set of parameters must either larger than or equal to zero. Length of value {length} given.");
-			}
-
-			// Create a new list of parameters if no set is available.
-			if (CallbackParameterPool.TryGetValue(length, out ConcurrentBag<object[]> bag) && bag.TryTake(out object[] parameters))
-			{
-				return parameters;
-			}
-
-			return new object[length];
-		}
-
-		/// <summary>
-		/// Return a parameter list to the pool of parameters so that it may be reused.
-		/// Note: the parameter list will be cleared of values.
-		/// </summary>
-		/// <param name="parameterList">The parameter list to return to the pool.</param>
-		public static void ReturnParameterInvocationList(object[] parameterList)
-		{
-			parameterList.ThrowIfNull(nameof(parameterList));
-
-			// Clear the parameter list first.
-			for (int i = 0; i < parameterList.Length; ++i)
-			{
-				parameterList[i] = null;
-			}
-
-			CallbackParameterPool.GetOrAdd(parameterList.Length, (_) => new ConcurrentBag<object[]>()).Add(parameterList);
-		}
-
-		/// <summary>
-		/// Filters out multiple entries that refer to the same method in the virtual table. This applies to methods, properties and events.
-		/// Only the most concrete implementation is kept in the final result set.
-		/// </summary>
-		/// <param name="members">The members to filter out.</param>
-		/// <returns>A filtered list of members.</returns>
-		public static IEnumerable<MemberInfo> FilterBaseMethods(IEnumerable<MemberInfo> members)
-		{
-			HashSet<MemberInfo> duplicateMembers = new HashSet<MemberInfo>();
-
-			IEnumerable<MemberInfo> memberInfos = members as MemberInfo[] ?? members.ToArray();
-			foreach (MemberInfo member in memberInfos)
-			{
-				switch (member.MemberType)
+				foreach (MemberInfo member in type.GetMembers(bindingFlags | BindingFlags.DeclaredOnly))
 				{
-					case MemberTypes.Method:
-						MethodInfo m0 = (MethodInfo)member;
-						foreach (MethodInfo m1 in memberInfos.Where(m => m is MethodInfo).Cast<MethodInfo>())
-						{
-							// If the declaring type of m0 is a base of declaring type of m1, and m0 is a base definition of m1, then it is a duplicate.
-							if ((m0.DeclaringType != null) && ((m0 == m1) || !m0.DeclaringType.IsAssignableFrom(m1.DeclaringType)))
-							{
-								continue;
-							}
-
-							if (IsMethodDuplicate(m0, m1))
-							{
-								duplicateMembers.Add(m0);
-							}
-						}
-
-						break;
-					case MemberTypes.Property:
-						PropertyInfo p0 = (PropertyInfo)member;
-						foreach (PropertyInfo p1 in memberInfos.Where(m => m is PropertyInfo).Cast<PropertyInfo>())
-						{
-							// Same as for methods, but based on the properties' backing methods.
-							if ((p0.DeclaringType != null) && ((p0 == p1) || !p0.DeclaringType.IsAssignableFrom(p1.DeclaringType)))
-							{
-								continue;
-							}
-
-							if (IsPropertyDuplicate(p0, p1))
-							{
-								duplicateMembers.Add(p0);
-							}
-						}
-
-						break;
-					case MemberTypes.Event:
-						EventInfo e0 = (EventInfo)member;
-						foreach (EventInfo e1 in memberInfos.Where(m => m is EventInfo).Cast<EventInfo>())
-						{
-							if (e0.DeclaringType != null && ((e0 == e1) || !e0.DeclaringType.IsAssignableFrom(e1.DeclaringType)))
-							{
-								continue;
-							}
-
-							// Same as for methods, but based on the events' backing-methods.
-							if (IsEventDuplicate(e0, e1))
-							{
-								duplicateMembers.Add(e0);
-							}
-						}
-
-						break;
+					if (IsMatch(member, attributeType, memberFilter) && foundOverrides.Add(GetOverrideKey(member)))
+					{
+						result.Add(member);
+					}
 				}
 			}
 
-			return memberInfos.Except(duplicateMembers);
-		}
-
-		public static bool IsPropertyDuplicate(PropertyInfo p0, PropertyInfo p1)
-		{
-			p0.ThrowIfNull(nameof(p0));
-			p1.ThrowIfNull(nameof(p1));
-
-			bool gettersDuplicate =
-				(p0.CanRead == p1.CanRead) ?
-					p0.GetMethod.IsVirtual && p1.GetMethod.IsVirtual && (p0.GetMethod.GetBaseDefinition() == p1.GetMethod.GetBaseDefinition()) :
-					!p0.CanRead && !p1.CanRead;
-
-			if (p0.CanWrite != p1.CanWrite)
+			if (includeInterfaces)
 			{
-				return false;
+				foreach (Type interfaceType in targetType.GetInterfaces())
+				{
+					result.AddRange(interfaceType.GetMembers(bindingFlags).Where(m => IsMatch(m, attributeType, memberFilter)));
+				}
 			}
 
-			bool settersDuplicate =
-				(p0.CanWrite && p1.CanWrite) ?
-					p0.SetMethod.IsVirtual && p1.SetMethod.IsVirtual && (p0.SetMethod.GetBaseDefinition() == p1.SetMethod.GetBaseDefinition()) :
-					!p0.CanWrite && !p1.CanWrite;
-
-			return gettersDuplicate && settersDuplicate;
-		}
-
-		public static bool IsEventDuplicate(EventInfo e0, EventInfo e1)
-		{
-			e0.ThrowIfNull(nameof(e0));
-			e1.ThrowIfNull(nameof(e1));
-
-			bool addersDuplicate = e0.AddMethod.IsVirtual && e1.AddMethod.IsVirtual && (e0.AddMethod.GetBaseDefinition() == e1.AddMethod.GetBaseDefinition());
-			bool removersDuplicate = e0.RemoveMethod.IsVirtual && e1.RemoveMethod.IsVirtual && (e0.RemoveMethod.GetBaseDefinition() == e1.RemoveMethod.GetBaseDefinition());
-
-			return addersDuplicate && removersDuplicate;
-		}
-
-		public static bool IsMethodDuplicate(MethodInfo m0, MethodInfo m1)
-		{
-			m0.ThrowIfNull(nameof(m0));
-			m1.ThrowIfNull(nameof(m1));
-			return m0.IsVirtual && m1.IsVirtual && (m0.GetBaseDefinition() == m1.GetBaseDefinition());
+			return result;
 		}
 
 		/// <summary>
-		/// Explicit implementation to prevent a memory alloc.
+		/// Filters out members that are overridden by another member in the set. This applies to methods, properties and events.
+		/// Only the most concrete implementation is kept in the final result set.
 		/// </summary>
-		/// <param name="m">The enum member value.</param>
-		/// <param name="flagToTest">The flag(s) to test whether they are present in the value or not.</param>
-		/// <returns>True if present, false otherwise.</returns>
-		private static bool HasMemberFlag(this MemberTypes m, MemberTypes flagToTest)
+		/// <param name="members">The members to filter.</param>
+		/// <returns>A filtered list of members.</returns>
+		public static IEnumerable<MemberInfo> FilterBaseMethods(IEnumerable<MemberInfo> members)
 		{
-			return (m & flagToTest) == flagToTest;
+			members.ThrowIfNull(nameof(members));
+
+			// Of each set of members that override each other, keep only the one declared on the most concrete type.
+			return members
+				.GroupBy(GetOverrideKey)
+				.Select(overrides => overrides.Aggregate((a, b) => a.DeclaringType.IsAssignableFrom(b.DeclaringType) ? b : a));
+		}
+
+		private static bool IsMatch(MemberInfo member, Type attributeType, MemberTypes memberFilter)
+		{
+			return ((memberFilter & member.MemberType) == member.MemberType) && Attribute.IsDefined(member, attributeType, true);
+		}
+
+		/// <summary>
+		/// Gets a key that is the same for a virtual member and all of its overrides, and unique for any other member.
+		/// </summary>
+		private static object GetOverrideKey(MemberInfo member)
+		{
+			MethodInfo method = member switch
+			{
+				MethodInfo m => m,
+				PropertyInfo p => p.GetMethod ?? p.SetMethod,
+				EventInfo e => e.AddMethod,
+				_ => null
+			};
+
+			if ((method == null) || !method.IsVirtual)
+			{
+				return member;
+			}
+
+			// The base definition of an overridden accessor is the same for the getter and setter on each level, so use the declaring type of that one.
+			MethodInfo baseDefinition = method.GetBaseDefinition();
+			return (member.MemberType, baseDefinition.DeclaringType, (member is MethodInfo) ? baseDefinition.MetadataToken : 0, member.Name);
+		}
+
+		private static void AddTypeDefinedAttributes(Type type, Type attributeType, List<TypeDefinedAttribute> result)
+		{
+			foreach (Attribute attribute in Attribute.GetCustomAttributes(type, attributeType, false))
+			{
+				result.Add(new TypeDefinedAttribute(type, attribute));
+			}
+		}
+
+		private static TypeDefinedAttribute[] ScanAssembliesForAttribute(Type attributeType)
+		{
+			Assembly attributeAssembly = attributeType.Assembly;
+			string attributeAssemblyName = attributeAssembly.GetName().Name;
+			List<TypeDefinedAttribute> result = new List<TypeDefinedAttribute>();
+
+			foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+			{
+				// Only the assembly that defines the attribute, and those referencing it, can use the attribute.
+				if ((assembly != attributeAssembly) && !assembly.GetReferencedAssemblies().Any(a => a.Name == attributeAssemblyName))
+				{
+					continue;
+				}
+
+				foreach (Type type in GetLoadableTypes(assembly))
+				{
+					AddTypeDefinedAttributes(type, attributeType, result);
+				}
+			}
+
+			return result.ToArray();
+		}
+
+		/// <summary>
+		/// Gets the types defined in the assembly that could be loaded.
+		/// An assembly that references a missing assembly throws on <see cref="Assembly.GetTypes"/>, so those types are left out instead.
+		/// </summary>
+		/// <param name="assembly">The assembly to get the types of.</param>
+		/// <returns>The types of the assembly that could be loaded.</returns>
+		public static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
+		{
+			assembly.ThrowIfNull(nameof(assembly));
+
+			try
+			{
+				return assembly.GetTypes();
+			}
+			catch (ReflectionTypeLoadException e)
+			{
+				return e.Types.Where(t => t != null);
+			}
 		}
 	}
 }

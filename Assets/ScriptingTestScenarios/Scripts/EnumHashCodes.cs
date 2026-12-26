@@ -22,6 +22,6 @@ public class EnumHashCodes : MonoBehaviour
 
 	void Start()
 	{
-		Log.Info("{0} - {1}", EnumTypeA.A.DisplayName(), EnumTypeB.A.DisplayName());
+		Log.Info($"{EnumTypeA.A.DisplayName()} - {EnumTypeB.A.DisplayName()}");
 	}
 }

@@ -11,18 +11,18 @@ public class ReflectionMappings : MonoBehaviour
 		Type concreteListType = typeof(List<int>);
 		Type genericListTypeDefintion = concreteListType.GetGenericTypeDefinition();
 
-		Log.Info("Is {0} a sub-class of {1}: {2}.", genericListTypeDefintion.Name, concreteListType.Name, genericListTypeDefintion.IsAssignableFrom(concreteListType));
+		Log.Info($"Is {genericListTypeDefintion.Name} a sub-class of {concreteListType.Name}: {genericListTypeDefintion.IsAssignableFrom(concreteListType)}.");
 
 		Type concreteDictionaryType = typeof(Dictionary<int, string>);
 		Type genericDictionaryTypeDefinition = concreteDictionaryType.GetGenericTypeDefinition();
 
 		Log.Info(string.Join(", ", concreteDictionaryType.GetInterfaces().Select(t => t.Name)));
 		Log.Info(string.Join(", ", genericDictionaryTypeDefinition.GetInterfaces().Select(t => t.Name)));
-		Log.Info("Is still generic type? {0}", genericDictionaryTypeDefinition.IsGenericType);
+		Log.Info($"Is still generic type? {genericDictionaryTypeDefinition.IsGenericType}");
 
 		Type customGenericInheritedType = typeof(CustomDictionary);
 
-		Log.Info("Is the custom generic inherited type still considered generic? {0}", customGenericInheritedType.IsGenericType);
-		Log.Info("Is the base type of the custom generic inherited type still considered generic? {0}", customGenericInheritedType.BaseType.IsGenericType);
+		Log.Info($"Is the custom generic inherited type still considered generic? {customGenericInheritedType.IsGenericType}");
+		Log.Info($"Is the base type of the custom generic inherited type still considered generic? {customGenericInheritedType.BaseType.IsGenericType}");
 	}
 }

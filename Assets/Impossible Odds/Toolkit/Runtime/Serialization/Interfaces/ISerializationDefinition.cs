@@ -11,17 +11,17 @@ namespace ImpossibleOdds.Serialization
 	{
 
 		/// <summary>
-		/// Sequence of serialization processors.
+		/// Serialization processors, in the order they are tried.
 		/// </summary>
-		IEnumerable<ISerializationProcessor> SerializationProcessors
+		IReadOnlyList<ISerializationProcessor> SerializationProcessors
 		{
 			get;
 		}
 
 		/// <summary>
-		/// Sequence of deserialization processors.
+		/// Deserialization processors, in the order they are tried.
 		/// </summary>
-		IEnumerable<IDeserializationProcessor> DeserializationProcessors
+		IReadOnlyList<IDeserializationProcessor> DeserializationProcessors
 		{
 			get;
 		}

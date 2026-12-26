@@ -49,7 +49,7 @@ public class UpdateLeaderboardRequest : IWebRpcRequest
 }
 ```
 
-The composed URL received at your server could look something like `https://my.custom.domain.com/webrpc/updateleaderboard.php?v=1.0&admin=false`. These values will also be properly escaped so that the result will be compliant within the specifications.
+The composed URL received at your server could look something like `https://my.custom.domain.com/webrpc/updateleaderboard.php?admin=False&v=1.0`. These values will also be properly escaped so that the result will be compliant within the specifications.
 
 ### Request Body
 
@@ -57,7 +57,7 @@ The meat of your request's data will likely be found inside its body. This data 
 
 To start off, objects that must be included in the request result should be marked with either the `WebRpcObject` or `WebRpcArray` attribute. Since your objects will get transformed to JSON in the end, these two attributes represent whether your object prefers to be processed to a JSON object or a JSON array:
 
-* The `WebRpcObject` attribute on your object will process your object to a JSON object and will use the `WebRpcField` attributes placed over the members to serialize them under their name or an alias.
+* The `WebRpcObject` attribute on your object will process your object to a JSON object and will use the `WebRpcField` attributes placed over the members to serialize them under the key given to the attribute.
 * The `WebRpcArray` attribute on your object will process the data to a JSON array and will use the `WebRpcIndex` attributes over your object's members to insert their value at their desired index of the result.
 
 **Note**: your request object itself is required to be decorated with the `WebRpcObject` attribute as well because, as you'll come to know [later](#webrpc-messenger), additional fields need to be appended to the request's body for it to be able to match incoming responses.
@@ -103,7 +103,7 @@ public class UpdateLeaderboardRequest : IWebRpcRequest
 	}
 
 	// Should the request be encrypted when being put on the wire?
-	public bool Encrypt
+	public bool UseEncryption
 	{
 		get => true;
 	}
@@ -127,11 +127,11 @@ A serialized result of an instance of such a request could look something like t
 }
 ```
 
-and will be sent to `https://my.custom.domain.com/webrpc/updateleaderboard.php?v=1.0&admin=false`.
+and will be sent to `https://my.custom.domain.com/webrpc/updateleaderboard.php?admin=False&v=1.0`.
 
 ## WebRPC Responses
 
-When the Photon client receives a reply back from your server, it will notify you it has received something and dump it in your lap in a pretty raw format. This framework also picks up on this and tries to pre-process them for you so that you may directly interact with the result in a meaningful way. However, just like with requests, you'll have to put some guidance markers on your objects for this framework to process them correctly.
+When the Photon client receives a reply back from your server, it will notify you it has received something and dump it in your lap in a pretty raw format. This framework also picks up on this and tries to pre-process it for you so that you may directly interact with the result in a meaningful way. However, just like with requests, you'll have to put some guidance markers on your objects for this framework to process them correctly.
 
 First off, you must associate your request object with its corresponding response object. This is done by decorating the **request** class with a `WebRpcResponseType` attribute. It takes as only parameter the type of the **response** it is associated with.
 
@@ -145,13 +145,13 @@ public class UpdateLeaderboardRequest : IWebRpcRequest
 
 Your response objects themselves are required to implement the `IWebRpcResponse` interface. It contains a single property to implement:
 
-* `IsSuccess` defines whether the request was processed successfully on the server and the response contains valid data.
+* `IsSuccess` defines whether the request was processed successfully on the server and the response contains valid data. The messenger uses it to decide whether the message completed or failed.
 
 ```cs
 [WebRpcObject]
 public class UpdateLeaderboardResponse : IWebRpcResponse
 {
-	[WebRpcField]
+	[WebRpcField("resultCode")]
 	private UpdateLeaderboardResultCode resultCode = UpdateLeaderboardResultCode.None;
 
 	public bool IsSuccess
@@ -171,13 +171,13 @@ As you notice in the example above, the `WebRpcObject` attribute is used as well
 When your response contains more complex structured data, the same attributes apply that you've come to know in the [requests section](#webrpc-requests):
 
 * The `WebRpcObject` attribute will treat the data as a JSON object and will use the `WebRpcField` attributes placed over the members to deserialize them under their matched names.
-* The `WebRpcArray` attribute will treat the data as a JSON array and will use the `WebRpcIndex` attributes over your object's members to extract them from the array and insert it in your object.
+* The `WebRpcArray` attribute will treat the data as a JSON array and will use the `WebRpcIndex` attributes over your object's members to extract them from the array and insert them in your object.
 
 ## Type Information & Inheritance
 
 You might encounter situations in which you have complex structured data for which type information is important. By default, this tool will not include any type information about your object if you don't supply it with information about its inheritance tree. This also means that data being received in responses can't be fully reconstructed if the type of the member is a base class of what the data actually represents.
 
-This can be resolved by using the `WebRpcType` attribute. This attribute must placed at a base class or an interface, and defines which child classes can exist in the context of this WebRPC tool. Optionally, you can define a value that represents the child class with an alias value. When no alias value is supplied, the name of the type is used instead.
+This can be resolved by using the `WebRpcType` attribute. This attribute must be placed on a base class or an interface, and defines which child classes can exist in the context of this WebRPC tool. Optionally, you can define a value that represents the child class with an alias value. When no alias value is supplied, the name of the type is used instead.
 
 ```cs
 [WebRpcType(typeof(RaceLeaderboard), Value="Race"),
@@ -187,18 +187,31 @@ public abstract class BaseLeaderboard
 	// Implementation details omitted...
 }
 
-public class RaceLeaderboard
+public class RaceLeaderboard : BaseLeaderboard
 {
 	// Treat score as a time value, with lower values being better.
 }
 
-public class FreestyleLeaderboard
+public class FreestyleLeaderboard : BaseLeaderboard
 {
 	// Treat score as an accumulated score of tricks, with higher values being better.
 }
 ```
 
 The default implementation will treat the WebRPC requests and responses as JSON-formatted data. There are some additional features regarding how type information is presented and processed when dealing with such data, as described in the [JSON's tool type information description][JsonTypeInfo]. Summarized, you can set the `KeyOverride` property to override the default key being used to either save the type information under a different name, or have the key refer to an existing field from which it should infer the type. In the latter case, make sure the `Value` property is also set with the value that links type and value together.
+
+The default key under which the type information is saved, `jsi:type`, can be changed using the `TypeResolutionKey` property of the `WebRpcBodySerializationDefinition`. Create the definition with the key of your choice and pass it to a [custom message configurator](#advanced---customized-serialization):
+
+```cs
+WebRpcBodySerializationDefinition bodyDefinition = new WebRpcBodySerializationDefinition();
+bodyDefinition.TypeResolutionKey = "$type";
+
+messenger.MessageConfigurator = new WebRpcMessenger.DefaultMessageConfigurator(
+	bodyDefinition,
+	new WebRpcUrlSerializationDefinition());
+```
+
+**Note**: changing the `TypeResolutionKey` while requests or responses are being processed with that definition can have unexpected results: part of the data may be processed with the old key and part with the new one. Set the key before the definition is used.
 
 ## WebRPC Messenger
 
@@ -237,14 +250,31 @@ public class WebRpcTest : MonoBehaviour
 }
 ```
 
+A message completes when its response is received and the response's `IsSuccess` property is true. It fails when the response reports it wasn't successful, or when no response was received in time, as described in the [Timeouts & Errors section](#timeouts--errors).
+
+A few things worth knowing about sending requests:
+
+* Photon has to be connected and ready before you can send requests. `SendRequest` throws an exception otherwise.
+* The request is checked before anything is sent out. When it has no `WebRpcResponseType` attribute defined, or the type it refers to doesn't implement `IWebRpcResponse`, `SendRequest` throws an exception right away.
+* Requests are tracked by reference. Sending the same request object again while it's still pending returns the handle of the pending one, rather than sending it out a second time. Two different request objects are always sent separately, even when they hold the same data.
+* An exception thrown by one of your callbacks or event listeners is logged, and doesn't prevent the others from being notified.
+
 ### Message Handles
 
 For each request sent through the `WebRpcMessenger`, it will return you a message handle. This handle allows you to check its status and whether it's completed or not. When the response is received, it will also be immediately available through its `Response` property.
 
+The handle exposes the following information about your request:
+
+* `IsDone` is true when a response was received, or when the request was stopped or timed out.
+* `IsStopped` is true when the request was stopped before a response was received.
+* `IsTimedOut` is true when no response was received within the messenger's timeout.
+* `Response` holds the processed response object. It is `null` when the request was stopped or timed out.
+* `DebugMessage` holds the debug message returned by the server, if any.
+
 Additionally, the handle is yieldable. So you can use it in a coroutine to wait for it to complete and continue.
 
 ```cs
-public class WebRpcTest: MonoBehaviour
+public class WebRpcTest : MonoBehaviour
 {
 	private WebRpcMessenger messenger = null;
 
@@ -271,27 +301,77 @@ public class WebRpcTest: MonoBehaviour
 		// Wait for it to complete.
 		yield return messageHandle;
 
-		if (messageHandle.IsError)
+		if (messageHandle.IsStopped || messageHandle.IsTimedOut)
+		{
+			// No response was received.
+			yield break;
+		}
+		else if (!messageHandle.Response.IsSuccess)
 		{
 			// Handle error.
 			yield break;
 		}
-		else if (messageHandle.IsDone)
+
+		// Use response.
+		IWebRpcResponse response = messageHandle.Response;
+	}
+}
+```
+
+### Stopping Requests
+
+A pending request can be cancelled using the messenger's `Stop` method, or all of them at once using `StopAll`. Its handle is marked as stopped and done, so that any coroutine waiting on it can continue. A response that arrives for it afterwards is ignored, and no callbacks or events are invoked for a stopped request.
+
+You can check whether a request is still underway using the `IsPending` method, and retrieve its handle using the `GetMessageHandle` or `TryGetMessageHandle` methods.
+
+### Timeouts & Errors
+
+When Photon reports that a WebRPC call failed, e.g. because the Photon application isn't configured for WebRPC, too many requests are being sent, or the web service ran into an error, it doesn't tell which call it was. The messenger logs these errors and raises its `onWebRpcError` event, which passes along Photon's `OperationResponse`. However, it can't match the error to a pending request. Such a request remains pending until it's stopped, or until it times out.
+
+By default, requests wait for a response indefinitely. Set the messenger's `Timeout` property to have requests fail when no response is received in time. Timed out requests are reported through the `onMessageFailed` event and targeted callbacks, with their handle's `IsTimedOut` property set and an empty response. Setting the timeout back to zero disables it again.
+
+```cs
+public class WebRpcTest : MonoBehaviour
+{
+	private WebRpcMessenger messenger = null;
+
+	private void Awake()
+	{
+		messenger = new WebRpcMessenger(PhotonNetwork.NetworkingClient);
+		messenger.Timeout = TimeSpan.FromSeconds(10);
+		messenger.onWebRpcError += OnWebRpcError;
+		messenger.onMessageFailed += OnMessageFailed;
+	}
+
+	private void OnDestroy()
+	{
+		messenger.Dispose();
+	}
+
+	private void OnWebRpcError(OperationResponse response)
+	{
+		Log.Error($"A WebRPC call failed with return code {response.ReturnCode}.");
+	}
+
+	private void OnMessageFailed(WebRpcMessageHandle message)
+	{
+		if (message.IsTimedOut)
 		{
-			// Use response.
-			IWebRpcResponse response = messageHandle.Response;
+			Log.Error($"No response was received in time for the request of type {message.Request.GetType().Name}.");
 		}
 	}
 }
 ```
 
+**Note**: the pending requests are checked every frame using the [global runner][Runnables], so the timeout can only be enabled in Play Mode.
+
 ### Targeted Callbacks
 
 Another way to get notified is by registering your object to the messenger's _targeted callback_ mechanism. The advantage of using one of these callbacks over subscribing to events or using the message handle is that you can define methods that are interested only when a particular type of response is received, as well as getting direct access to the full type-casted request and received response. This saves you time trying to figure out what exactly came in.
 
-A method is marked as a targeted callback by placing the `WebRpcResponseCallback` attribute over the method. It takes the type of a _response_, which defines for which responses it will be called.
+A method is marked as a targeted callback by placing the `WebRpcResponseCallback` attribute over the method. It takes the type of a _response_, which defines for which responses it will be called. A callback is also invoked for responses deriving from that type.
 
-Finally, use the `RegisterCallback` method on the messenger to register your object for being interested in targeted callbacks.
+Finally, use the `RegisterCallback` method on the messenger to register your object for being interested in targeted callbacks. Use `RemoveCallback` when it's no longer interested.
 
 ```cs
 public class WebRpcTest : MonoBehaviour
@@ -318,9 +398,13 @@ public class WebRpcTest : MonoBehaviour
 	[WebRpcResponseCallback(typeof(UpdateLeaderboardResponse))]
 	private void OnUpdateLeaderboardResponse(WebRpcMessageHandle handle, UpdateLeaderboardRequest request, UpdateLeaderboardResponse response)
 	{
-		if (response.IsSuccess)
+		if (handle.IsTimedOut)
 		{
-			Log.Info("Result status: {0}.", response.ResultCode.DisplayName());
+			Log.Error("No response was received in time while updating the leaderboard.");
+		}
+		else if (response.IsSuccess)
+		{
+			Log.Info($"Result status: {response.ResultCode.DisplayName()}.");
 		}
 		else
 		{
@@ -330,7 +414,7 @@ public class WebRpcTest : MonoBehaviour
 }
 ```
 
-**Note**: the callback methods with the `WebRpcResponseCallback` attribute can take their parameters in any order, and each of them is optional. So feel free to leave out any that you don't need.
+**Note**: the callback methods with the `WebRpcResponseCallback` attribute can take their parameters in any order, and each of them is optional. So feel free to leave out any that you don't need. They are invoked for failed requests as well, and when a request timed out, the response parameter is `null`.
 
 ### Request & Response Identifiers
 
@@ -358,7 +442,7 @@ For example, in the request data example from earlier, the final result may look
 }
 ```
 
-By default, this generated identifier is 8 characters long but can be changed by setting the `GeneratedIdLength` property on the messenger's message configurator, which you'll read about below.
+By default, this generated identifier is 8 characters long but can be changed, to a minimum of 4 characters, by setting the `GeneratedIdLength` property on the messenger's message configurator, which you'll read about below.
 
 ### Advanced - Customized Serialization
 
@@ -366,13 +450,15 @@ If you've examined the other tools in this toolkit, like the [JSON][JsonTool] an
 
 However, it would be a waste of time and resources to define different kinds of attributes on your objects when they serve the same purpose, just for a different tool. That's why the `WebRpcMessenger` allows you to switch out its serialization behaviour for a different one that better fits the purpose.
 
-This serialization behaviour of the messenger is defined by a _message configurator_ object, which you can provide during construction, or change later through the `MessageConfigurator` property. It defines how messages are processed and which serialization definitions are used. The message configurator of the `WebRpcMessenger` class allows you to customize the following aspects:
+This serialization behaviour of the messenger is defined by a _message configurator_ object, which you can provide during construction, or change later through the `MessageConfigurator` property. It defines how messages are processed and which serialization definitions are used. Switching configurators while requests are still pending would leave them unable to complete, so the `MessageConfigurator` property throws an exception in that case. Stop any pending requests first, or wait for them to complete.
+
+The message configurator of the `WebRpcMessenger` class allows you to customize the following aspects:
 
 * The serialization behaviour, by setting which serialization definitions should be used for the URL and body of the requests.
 * The request and response key identifiers for matching requests to responses, as well as the length of the generated identifiers.
 
 ```cs
-public class WebRpcTest: MonoBehaviour
+public class WebRpcTest : MonoBehaviour
 {
 	private WebRpcMessenger messenger = null;
 
@@ -419,7 +505,7 @@ public enum UpdateLeaderboardResultCode
 	None = 0,
 	[DisplayName(Name="Rejected")]
 	ResultRejected = 1,
-	[DispayName(Name="Updated")]
+	[DisplayName(Name="Updated")]
 	ResultUpdated = 2,
 }
 ```
@@ -454,7 +540,7 @@ public class UpdateLeaderboardRequest : IWebRpcRequest
 	}
 
 	// Should the request be encrypted when being put on the wire?
-	public bool Encrypt
+	public bool UseEncryption
 	{
 		get => true;
 	}
@@ -465,7 +551,7 @@ public class UpdateLeaderboardRequest : IWebRpcRequest
 [WebRpcObject]
 public class UpdateLeaderboardResponse : IWebRpcResponse
 {
-	[WebRpcField]
+	[WebRpcField("resultCode")]
 	private UpdateLeaderboardResultCode resultCode = UpdateLeaderboardResultCode.None;
 
 	// When the result code is changed from its default value, then the request completed successfully.
@@ -482,7 +568,7 @@ public class UpdateLeaderboardResponse : IWebRpcResponse
 ```
 
 ```cs
-public class WebRpcTest: MonoBehaviour
+public class WebRpcTest : MonoBehaviour
 {
 	private WebRpcMessenger messenger = null;
 
@@ -491,10 +577,16 @@ public class WebRpcTest: MonoBehaviour
 		// Use Photon's default client, and register for targeted callbacks.
 		messenger = new WebRpcMessenger(PhotonNetwork.NetworkingClient);
 		messenger.RegisterCallback(this);
+
+		// Have requests fail when the server doesn't respond in time.
+		messenger.Timeout = TimeSpan.FromSeconds(10);
+		messenger.onWebRpcError += OnWebRpcError;
 	}
 
 	private void OnDestroy()
 	{
+		// Stop any requests still underway. No callbacks are invoked for them.
+		messenger.StopAll();
 		messenger.Dispose();
 	}
 
@@ -507,14 +599,23 @@ public class WebRpcTest: MonoBehaviour
 	[WebRpcResponseCallback(typeof(UpdateLeaderboardResponse))]
 	private void OnUpdateLeaderboardResponse(WebRpcMessageHandle handle, UpdateLeaderboardRequest request, UpdateLeaderboardResponse response)
 	{
-		if (response.IsSuccess)
+		if (handle.IsTimedOut)
 		{
-			Log.Info("Result status: {0}.", response.ResultCode.DisplayName());
+			Log.Error("No response was received in time while updating the leaderboard.");
+		}
+		else if (response.IsSuccess)
+		{
+			Log.Info($"Result status: {response.ResultCode.DisplayName()}.");
 		}
 		else
 		{
 			Log.Error("Something went wrong while updating the leaderboard.");
 		}
+	}
+
+	private void OnWebRpcError(OperationResponse response)
+	{
+		Log.Error($"A WebRPC call failed with return code {response.ReturnCode}.");
 	}
 
 	private IEnumerator RoutineHandleMessage(IWebRpcRequest request)
@@ -524,21 +625,24 @@ public class WebRpcTest: MonoBehaviour
 		// Wait for it to complete.
 		yield return messageHandle;
 
-		if (messageHandle.IsError)
+		if (messageHandle.IsStopped || messageHandle.IsTimedOut)
+		{
+			// No response was received.
+			yield break;
+		}
+		else if (!messageHandle.Response.IsSuccess)
 		{
 			// Handle error.
 			yield break;
 		}
-		else if (messageHandle.IsDone)
-		{
-			// Use response.
-			IWebRpcResponse response = messageHandle.Response;
-		}
+
+		// Use response.
+		IWebRpcResponse response = messageHandle.Response;
 	}
 }
 ```
 
-Check out the WebRPC sample scene for a hands-on example! Please note that you need to have a [Photon package][PhotonUnityAssetStore] installed in your project for it to work. But, you're not required to have performed the initial setup of entering your app ID. The demo will connect with the _Impossible Odds demo server_ to demonstrate it's functionality.
+Check out the WebRPC sample scene for a hands-on example! Please note that you need to have a [Photon package][PhotonUnityAssetStore] installed in your project for it to work. But, you're not required to have performed the initial setup of entering your app ID. The demo will connect with the _Impossible Odds demo server_ to demonstrate its functionality.
 
 [Logo]: ./Images/ImpossibleOddsLogo.png
 [PhotonWebsite]: https://www.photonengine.com/
@@ -551,3 +655,4 @@ Check out the WebRPC sample scene for a hands-on example! Please note that you n
 [HttpTool]: ./Http.md
 [XmlTool]: ./Xml.md
 [SerializationTool]: ./Serialization.md
+[Runnables]: ./Runnables.md#global-runner

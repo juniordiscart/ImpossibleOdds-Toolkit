@@ -8,11 +8,20 @@ namespace ImpossibleOdds.Json
 	{
 		public bool escapeSlashChar;
 		public bool compactOutput;
-		public ISerializationDefinition serializationDefinition;
 		public TextWriter writer;
 
+		/// <summary>
+		/// The context of the (de)serialization, for the values that the serializer still has to break down.
+		/// </summary>
+		public SerializationContext context;
+
+		/// <summary>
+		/// The nesting depth of the arrays and objects being written. The state is passed by value, so each level has its own.
+		/// </summary>
+		public int depth;
+		public int maxDepth;
+
 		private int indentLvl;
-		private string indentStr;
 
 		/// <summary>
 		/// The current indentation level of the the writer.
@@ -20,23 +29,15 @@ namespace ImpossibleOdds.Json
 		public int IndentationLevel
 		{
 			get => indentLvl;
-			set
-			{
-				indentLvl = Math.Max(0, value);
-				indentStr = (indentLvl > 0) ? new string('\t', value) : string.Empty;
-			}
+			set => indentLvl = Math.Max(0, value);
 		}
 
 		public void ApplyOptions(JsonOptions options)
 		{
 			options.ThrowIfNull(nameof(options));
 			escapeSlashChar = options.EscapeSlashCharacter;
+			maxDepth = options.MaxDepth;
 			compactOutput = options.CompactOutput;
-
-			if (options.SerializationDefinition != null)
-			{
-				serializationDefinition = options.SerializationDefinition;
-			}
 		}
 
 		public SerializationState Write(string value)
@@ -51,12 +52,30 @@ namespace ImpossibleOdds.Json
 			return this;
 		}
 
+		/// <summary>
+		/// Enters an array or object, and throws when that is nested deeper than the maximum depth.
+		/// </summary>
+		public void EnterNesting()
+		{
+			if (depth >= maxDepth)
+			{
+				throw new JsonException($"The data is nested deeper than the maximum depth of {maxDepth}.");
+			}
+
+			depth++;
+		}
+
 		public void NewLine()
 		{
 			if (!compactOutput)
 			{
 				writer.WriteLine();
-				writer.Write(indentStr);
+
+				// Written one tab at a time, rather than as a string of tabs, which would be allocated for each nesting level.
+				for (int i = 0; i < indentLvl; ++i)
+				{
+					writer.Write('\t');
+				}
 			}
 		}
 

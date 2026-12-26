@@ -61,25 +61,25 @@
 		[OnJsonSerializing]
 		private void OnSerializing()
 		{
-			SerializationLog.AppendLine(string.Format("Serializing animal of type {0} with name {1}.", this.GetType().Name, Name));
+			SerializationLog.AppendLine($"Serializing animal of type {this.GetType().Name} with name {Name}.");
 		}
 
 		[OnJsonSerialized]
 		private void OnSerialized()
 		{
-			SerializationLog.AppendLine(string.Format("Serialized animal of type {0} with name {1}.", this.GetType().Name, Name));
+			SerializationLog.AppendLine($"Serialized animal of type {this.GetType().Name} with name {Name}.");
 		}
 
 		[OnJsonDeserializing]
 		private void OnDeserializing()
 		{
-			SerializationLog.AppendLine(string.Format("Deserializing animal of type {0}. No name is available yet.", this.GetType().Name));
+			SerializationLog.AppendLine($"Deserializing animal of type {this.GetType().Name}. No name is available yet.");
 		}
 
 		[OnJsonDeserialized]
 		private void OnDeserialized()
 		{
-			SerializationLog.AppendLine(string.Format("Deserialized animal of type {0} with name {1}.", this.GetType().Name, Name));
+			SerializationLog.AppendLine($"Deserialized animal of type {this.GetType().Name} with name {Name}.");
 		}
 	}
 }

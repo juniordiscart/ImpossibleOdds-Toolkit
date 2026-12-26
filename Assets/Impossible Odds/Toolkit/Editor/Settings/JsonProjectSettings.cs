@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using UnityEditor;
 
 namespace ImpossibleOdds.Settings
 {
@@ -15,15 +14,13 @@ namespace ImpossibleOdds.Settings
 
 		public override string Symbol => JsonUnityTypesAsArray;
 
-		public override void DisplayGUI(string searchContext)
+		protected override string ToggleLabel => "Serialize Unity values as a JSON array.";
+
+		protected override string GetDescription(bool isSet)
 		{
-			IsSet = EditorGUILayout.ToggleLeft("Serialize Unity values as a JSON array." + (IsChanged ? "*" : string.Empty), IsSet);
-			EditorGUILayout.HelpBox(
-				IsSet ?
+			return isSet ?
 				"Serialize Unity types by default as a JSON array:\n[0, 2, -10]" :
-				"Serialize Unity types by default as a JSON object:\n{\n  \"x\": 0,\n  \"y\": 2,\n  \"z\": -10\n}",
-				MessageType.None
-			);
+				"Serialize Unity types by default as a JSON object:\n{\n  \"x\": 0,\n  \"y\": 2,\n  \"z\": -10\n}";
 		}
 	}
 }

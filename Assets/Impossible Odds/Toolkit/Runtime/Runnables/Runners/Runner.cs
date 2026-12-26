@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Collections;
 using UnityEngine;
 
@@ -6,50 +7,50 @@ namespace ImpossibleOdds.Runnables
 {
 	public class Runner : MonoBehaviour, IRunner, IFixedRunner, ILateRunner, IRoutineRunner
 	{
-		private readonly List<IRunnable> runnables = new List<IRunnable>();
-		private readonly List<IFixedRunnable> fixedRunnables = new List<IFixedRunnable>();
-		private readonly List<ILateRunnable> lateRunnables = new List<ILateRunnable>();
+		private readonly RunnableCollection<IRunnable> runnables = new RunnableCollection<IRunnable>();
+		private readonly RunnableCollection<IFixedRunnable> fixedRunnables = new RunnableCollection<IFixedRunnable>();
+		private readonly RunnableCollection<ILateRunnable> lateRunnables = new RunnableCollection<ILateRunnable>();
 
 		/// <inheritdoc />
 		public void AddUpdate(IRunnable runnable)
 		{
 			runnable.ThrowIfNull(nameof(runnable));
+			ThrowIfDestroyed();
 
-			if (runnables.Contains(runnable))
+			if (!runnables.Add(runnable))
 			{
 				return;
 			}
 
-			runnables.Add(runnable);
-			Log.Info("Added runnable of type {0} to {1}.", runnable.GetType().Name, gameObject.name);
+			Log.Info(this, $"Added runnable of type {runnable.GetType().Name} to {GetType().Name}.");
 		}
 
 		/// <inheritdoc />
 		public void AddFixedUpdate(IFixedRunnable runnable)
 		{
 			runnable.ThrowIfNull(nameof(runnable));
+			ThrowIfDestroyed();
 
-			if (fixedRunnables.Contains(runnable))
+			if (!fixedRunnables.Add(runnable))
 			{
 				return;
 			}
 
-			fixedRunnables.Add(runnable);
-			Log.Info("Added fixed runnable of type {0} to {1}.", runnable.GetType().Name, gameObject.name);
+			Log.Info(this, $"Added fixed runnable of type {runnable.GetType().Name} to {GetType().Name}.");
 		}
 
 		/// <inheritdoc />
 		public void AddLateUpdate(ILateRunnable runnable)
 		{
 			runnable.ThrowIfNull(nameof(runnable));
+			ThrowIfDestroyed();
 
-			if (lateRunnables.Contains(runnable))
+			if (!lateRunnables.Add(runnable))
 			{
 				return;
 			}
 
-			lateRunnables.Add(runnable);
-			Log.Info("Added late runnable of type {0} to {1}.", runnable.GetType().Name, gameObject.name);
+			Log.Info(this, $"Added late runnable of type {runnable.GetType().Name} to {GetType().Name}.");
 		}
 
 		/// <summary>
@@ -83,7 +84,7 @@ namespace ImpossibleOdds.Runnables
 
 			if (runnables.Remove(runnable))
 			{
-				Log.Info("Removed runnable of type {0} from {1}.", runnable.GetType().Name, gameObject.name);
+				Log.Info(this, $"Removed runnable of type {runnable.GetType().Name} from {GetType().Name}.");
 			}
 		}
 
@@ -94,7 +95,7 @@ namespace ImpossibleOdds.Runnables
 
 			if (fixedRunnables.Remove(runnable))
 			{
-				Log.Info("Removed fixed runnable of type {0} from {1}.", runnable.GetType().Name, gameObject.name);
+				Log.Info(this, $"Removed fixed runnable of type {runnable.GetType().Name} from {GetType().Name}.");
 			}
 		}
 
@@ -105,7 +106,7 @@ namespace ImpossibleOdds.Runnables
 
 			if (lateRunnables.Remove(runnable))
 			{
-				Log.Info("Removed late runnable of type {0} from {1}.", runnable.GetType().Name, gameObject.name);
+				Log.Info(this, $"Removed late runnable of type {runnable.GetType().Name} from {GetType().Name}.");
 			}
 		}
 
@@ -154,19 +155,118 @@ namespace ImpossibleOdds.Runnables
 			base.StopCoroutine(routineHandle);
 		}
 
+		/// <summary>
+		/// Runnables added to a destroyed runner would never be updated.
+		/// Removing is still allowed, so that runnables can unregister during shutdown without checks.
+		/// </summary>
+		private void ThrowIfDestroyed()
+		{
+			if (this == null)
+			{
+				throw new RunnablesException($"Cannot add a runnable to a {GetType().Name} that has been destroyed.");
+			}
+		}
+
 		protected virtual void Update()
 		{
-			runnables.ForEach(r => r.Update());
+			runnables.Invoke(this, r => r.Update());
 		}
 
 		protected virtual void FixedUpdate()
 		{
-			fixedRunnables.ForEach(r => r.FixedUpdate());
+			fixedRunnables.Invoke(this, r => r.FixedUpdate());
 		}
 
 		protected virtual void LateUpdate()
 		{
-			lateRunnables.ForEach(r => r.LateUpdate());
+			lateRunnables.Invoke(this, r => r.LateUpdate());
+		}
+
+		/// <summary>
+		/// Holds the runnables of one kind of update. Runnables can be added and removed while the collection is
+		/// being invoked: a removed runnable isn't called anymore, an added one is called from the next invocation on.
+		/// </summary>
+		private sealed class RunnableCollection<T>
+		where T : class
+		{
+			private static readonly Predicate<T> IsRemoved = r => r == null;
+
+			private readonly List<T> items = new List<T>();
+			private int invocationDepth = 0;
+			private bool hasRemovedItems = false;
+
+			public bool Add(T item)
+			{
+				if (items.Contains(item))
+				{
+					return false;
+				}
+
+				items.Add(item);
+				return true;
+			}
+
+			public bool Remove(T item)
+			{
+				int index = items.IndexOf(item);
+				if (index < 0)
+				{
+					return false;
+				}
+
+				if (invocationDepth > 0)
+				{
+					// Keep the indices of the running loop intact. The slot is cleared once the loop is done.
+					items[index] = null;
+					hasRemovedItems = true;
+				}
+				else
+				{
+					items.RemoveAt(index);
+				}
+
+				return true;
+			}
+
+			/// <summary>
+			/// Calls the action on every runnable. An exception thrown by one runnable is logged,
+			/// and doesn't keep the others from being called.
+			/// </summary>
+			public void Invoke(UnityEngine.Object context, Action<T> action)
+			{
+				invocationDepth++;
+				try
+				{
+					// Runnables added during the loop are past this count, and are called from the next invocation on.
+					int count = items.Count;
+					for (int i = 0; i < count; ++i)
+					{
+						T item = items[i];
+						if (item == null)
+						{
+							continue;
+						}
+
+						try
+						{
+							action(item);
+						}
+						catch (Exception e)
+						{
+							Log.Exception(context, e);
+						}
+					}
+				}
+				finally
+				{
+					invocationDepth--;
+					if ((invocationDepth == 0) && hasRemovedItems)
+					{
+						items.RemoveAll(IsRemoved);
+						hasRemovedItems = false;
+					}
+				}
+			}
 		}
 	}
 }

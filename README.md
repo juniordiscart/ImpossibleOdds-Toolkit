@@ -12,6 +12,7 @@ You can expect to find the following features in this toolkit:
 * [XML](#xml): serialize your data to and from the XML data format using an easier alternative compared to C#'s built-in XML tools.
 * [HTTP](#http): easily transform your objects for sending data to your server using Unity’s web requests.
 * [Photon - WebRPC Extensions](#photon---webrpc-extensions): a convenience framework when sending requests over Photon's multiplayer network to your custom web server.
+* [Addressables](#addressables): loading handles for Unity's Addressables package that can be yielded, awaited and disposed.
 
 ## Core Utilities
 
@@ -31,6 +32,8 @@ All details and more about these little additions can be found [here][CoreUtilit
 
 The `ImpossibleOdds.DependencyInjection` namespace contains a simple framework for adding the dependency injection methodology to your project. There are similar frameworks out there, packed with a ton more features and validation mechanisms. However, the goal of this particular implementation is to provide a more simple and streamlined setup that takes the essence of what dependency injection is all about.
 
+To find out where an injected value came from, you can trace injections to the console or follow them live in the Injection Recorder editor window.
+
 Interested in integrating this in your project? Read more about how it works [here][DependencyInjection]!
 
 ## Runnables
@@ -43,7 +46,7 @@ Read about how to get your scripts running [here][Runnables].
 
 A state machine is a commonly used pattern in game development and comes in a wide variety of shapes, sizes and complexity. The `ImpossibleOdds.StateMachines` namespace contains a generic framework to get you started on setting up custom state machines.
 
-To learn all about it's ins and outs, please read its documentation page [here][StateMachines].
+To learn all about its ins and outs, please read its documentation page [here][StateMachines].
 
 ## JSON
 
@@ -67,9 +70,9 @@ For more details about the data (de)serialization process, check the [Serializat
 
 ## HTTP
 
-The `ImpossibleOdds.Http` namespace contains allows you to process your objects directly to requests and responses suitable to send over to your game sever as well as a helpful messenger system that takes care of performing callback operations on interested objects when a response is received.
+The `ImpossibleOdds.Http` namespace allows you to process your objects directly to requests and responses suitable to send over to your game server as well as a helpful messenger system that takes care of performing callback operations on interested objects when a response is received.
 
-To start communicating with your server, check the documentations page [here][Http].
+To start communicating with your server, check the documentation page [here][Http].
 
 For more details about the data (de)serialization process, check the [Serialization][Serialization] section.
 
@@ -83,13 +86,21 @@ For more details about the data (de)serialization process, check the [Serializat
 
 **Note**: this tool is only available when a valid Photon package is installed in your project. It is disabled otherwise.
 
+## Addressables
+
+The `ImpossibleOdds.Addressables` namespace adds loading handles on top of Unity's Addressables package. Each handle wraps the loading of a single asset, a game object, a component on a game object, or a whole set of them by address or label. It tracks the progress and result, can be yielded in a coroutine, awaited as a task or waited on synchronously, and releases the asset when disposed. A `ComponentReference<T>` limits asset references in the inspector to prefabs with a specific component, and a few editor extensions tell you whether an asset is addressable and which group it's in.
+
+Read more about it [here][Addressables].
+
+**Note**: this tool is only available when the Addressables package (1.18 or newer) is installed in your project. It is disabled otherwise.
+
 ## Editor Settings
 
-This toolkit has a custom entry in your project settings panel. It currently allows you to adjust the following settings:
+This toolkit has a custom entry in your project settings panel. The settings apply per build target group, and are applied when you press the Apply button. It currently allows you to adjust the following settings:
 
-* Enable editor extensions: whether or not some context sensitive menu's are enabled or not.
 * Editor logging level: enable/disable certain logging messages from being executed while playing in editor.
 * Player logging level: enable/disable certain logging messages from being executed in the player build.
+* Dependency injection settings: whether or not the global dependency injection scope is injected automatically into each newly loaded scene.
 * Json serialization settings: define the default behaviour of the JSON serializer for certain Unity data types such as `Color`, `Vector3`, `Quaternion`, etc.
 * Xml serialization settings: define the default behavior of the XML serializer for certain Unity data types such as `Color`, `Vector3`, `Quaternion`, etc.
 
@@ -103,7 +114,7 @@ The sub-sections found below are most likely not sections you'll come in direct 
 
 ### Serialization
 
-The `ImpossibleOdds.Serialization` namespace contains a flexible data transformation framework, ideal for serialization purposes. It allows to define a blueprint for rules on how data should be processed and transformed from one format to the other. It is the backbone for the [JSON][Json] and [HTTP][Http] features found in this toolkit.
+The `ImpossibleOdds.Serialization` namespace contains a flexible data transformation framework, ideal for serialization purposes. It allows to define a blueprint for rules on how data should be processed and transformed from one format to the other. It is the backbone for the [JSON][Json], [XML][Xml] and [HTTP][Http] features found in this toolkit.
 
 All details can be found [here][Serialization].
 
@@ -111,7 +122,7 @@ All details can be found [here][Serialization].
 
 The `ImpossibleOdds.Weblink` tool provides a request-response mechanism along with automated processing of the data coming through it as well as providing a plethora of ways on getting notified when a message has completed. This removes the worry to manually keep track of request objects and waiting for their responses, as well as processing their data to the right format. The [HTTP][Http] and [Photon WebRPC][PhotonWebRPC] extension tools are practical implementations of the Weblink framework.
 
-For more details, check its documentations page [here][Weblink].
+For more details, check its documentation page [here][Weblink].
 
 ## Contributing
 
@@ -119,7 +130,7 @@ Contributions are more than welcome! If you have ideas on how to improve the con
 
 ## Unity Version
 
-Developed and tested on Unity 2019.4 LTS.
+Version 2.0 requires Unity 6.0 or newer. For older versions of Unity, use version 1.5.3 of this toolkit.
 
 ## License
 
@@ -141,6 +152,7 @@ View the [update history][Changelog] of this package.
 [PhotonWebRPC]: ./Docs/PhotonWebRPC.md
 [StateMachines]: ./Docs/StateMachines.md
 [Weblink]: ./Docs/Weblink.md
+[Addressables]: ./Docs/Addressables.md
 [Serialization]: ./Docs/Serialization.md
 [Contact]: https://www.impossible-odds.net/support-request/
 [Logo]: ./Docs/Images/ImpossibleOddsLogo.png

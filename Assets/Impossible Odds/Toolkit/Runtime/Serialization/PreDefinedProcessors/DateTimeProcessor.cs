@@ -15,45 +15,64 @@ namespace ImpossibleOdds.Serialization.Processors
 
         /// <summary>
         /// The format used for DateTime string representation during serialization.
+        /// When empty, the ISO 8601 round-trip format ("o") is used, which keeps the full precision and the kind of the value.
         /// </summary>
         public string Format { get; set; } = string.Empty;
 
-        public ISerializationDefinition Definition { get; }
-
-        public DateTimeProcessor(ISerializationDefinition definition)
+        /// <inheritdoc />
+        public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
         {
-            definition.ThrowIfNull(nameof(definition));
-            Definition = definition;
+            if (!CanSerialize(objectToSerialize, context.Definition))
+            {
+                result = null;
+                return false;
+            }
+
+            result = Serialize(objectToSerialize, context);
+            return true;
         }
 
-        /// <inheritdoc />
-        public virtual object Serialize(object objectToSerialize)
+        /// <summary>
+        /// Serialize the object, which this processor accepts.
+        /// </summary>
+        protected virtual object Serialize(object objectToSerialize, in SerializationContext context)
         {
-            this.ThrowIfCantSerialize(objectToSerialize);
-
             // If the serialization definition supports the DateTime-type, then just return already.
             // Otherwise, try to convert it to a string value.
-            if (Definition.SupportedTypes.Contains(typeof(DateTime)))
+            if (context.Definition.SupportedTypes.Contains(typeof(DateTime)))
             {
                 return objectToSerialize;
             }
 
             DateTime dtValue = (DateTime)objectToSerialize;
 
-            if (PreferStringSerialization && Definition.SupportedTypes.Contains(typeof(string)))
+            if (PreferStringSerialization && context.Definition.SupportedTypes.Contains(typeof(string)))
             {
                 return
-                    string.IsNullOrWhiteSpace(Format) ? dtValue.ToString(Definition.FormatProvider) : dtValue.ToString(Format);
+                    string.IsNullOrWhiteSpace(Format) ? dtValue.ToString("o", CultureInfo.InvariantCulture) : dtValue.ToString(Format);
             }
 
             return dtValue.Ticks;
         }
 
         /// <inheritdoc />
-        public virtual object Deserialize(Type targetType, object dataToDeserialize)
+        public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
         {
-            this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
+            if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
+            {
+                result = null;
+                return false;
+            }
 
+            result = Deserialize(targetType, dataToDeserialize, context);
+            return true;
+        }
+
+        /// <summary>
+        /// Deserialize the data to a new instance of the target type, which this processor accepts.
+        /// </summary>
+        protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
+        {
             switch (dataToDeserialize)
             {
                 case DateTime _:
@@ -62,7 +81,8 @@ namespace ImpossibleOdds.Serialization.Processors
                     try
                     {
                         return
-                            string.IsNullOrWhiteSpace(Format) ? DateTime.Parse(dateTimeStr, Definition.FormatProvider) : DateTime.ParseExact(dateTimeStr, Format, CultureInfo.InvariantCulture);
+                            // The round-trip style restores the kind of ISO 8601 values. Values in other formats are read as before.
+                            string.IsNullOrWhiteSpace(Format) ? DateTime.Parse(dateTimeStr, context.Definition.FormatProvider, DateTimeStyles.RoundtripKind) : DateTime.ParseExact(dateTimeStr, Format, CultureInfo.InvariantCulture);
                     }
                     catch (Exception e)
                     {
@@ -83,20 +103,27 @@ namespace ImpossibleOdds.Serialization.Processors
             }
         }
 
-        /// <inheritdoc />
-        public virtual bool CanSerialize(object objectToSerialize)
+        /// <summary>
+        /// Does this processor accept the object to serialize?
+        /// </summary>
+        public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
         {
+            definition.ThrowIfNull(nameof(definition));
+
             return
                 (objectToSerialize is DateTime) &&
-                (Definition.SupportedTypes.Contains(typeof(DateTime)) ||
-                 Definition.SupportedTypes.Contains(typeof(long)) ||
-                 (PreferStringSerialization && Definition.SupportedTypes.Contains(typeof(string))));
+                (definition.SupportedTypes.Contains(typeof(DateTime)) ||
+                 definition.SupportedTypes.Contains(typeof(long)) ||
+                 (PreferStringSerialization && definition.SupportedTypes.Contains(typeof(string))));
         }
 
-        /// <inheritdoc />
-        public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+        /// <summary>
+        /// Does this processor accept the data to deserialize to the target type?
+        /// </summary>
+        public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
         {
             targetType.ThrowIfNull(nameof(targetType));
+            definition.ThrowIfNull(nameof(definition));
 
             return
                 (dataToDeserialize != null) &&

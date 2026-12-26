@@ -77,7 +77,7 @@
 			Stopwatch serializationTimer = Stopwatch.StartNew();
 			XmlProcessor.Serialize(movieDatabase, xmlBuilder, xmlOptions);
 			serializationTimer.Stop();
-			logBuilder.AppendLine(string.Format("Serialized the movie database in {0} ms.", serializationTimer.ElapsedMilliseconds));
+			logBuilder.AppendLine($"Serialized the movie database in {serializationTimer.ElapsedMilliseconds} ms.");
 
 			UpdateLog();
 			txtXml.text = xmlBuilder.ToString();
@@ -89,7 +89,7 @@
 			Stopwatch deserializationTimer = Stopwatch.StartNew();
 			movieDatabase = XmlProcessor.Deserialize<MovieDatabase>(txtXml.text);
 			deserializationTimer.Stop();
-			logBuilder.AppendLine(string.Format("Deserialized the movie database in {0}ms.", deserializationTimer.ElapsedMilliseconds));
+			logBuilder.AppendLine($"Deserialized the movie database in {deserializationTimer.ElapsedMilliseconds}ms.");
 
 			UpdateLog();
 			btnSerialize.interactable = movieDatabase != null;

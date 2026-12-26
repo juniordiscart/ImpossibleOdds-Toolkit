@@ -2,13 +2,14 @@
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
+using UnityEngine.ResourceManagement.ResourceLocations;
 
 namespace ImpossibleOdds.Addressables
 {
 	/// <summary>
 	/// A loading handle to retrieve a GameObject with a component of a specific type on it.
 	/// </summary>
-	/// <typeparam name="T">The component type on the </typeparam>
+	/// <typeparam name="T">The type of component to retrieve from the loaded game object.</typeparam>
 	public class ComponentLoadingHandle<T> : GameObjectLoadingHandle, IComponentLoadingHandle<T>
 	where T : Component
 	{
@@ -27,7 +28,7 @@ namespace ImpossibleOdds.Addressables
 					return componentCache;
 				}
 
-				if (IsSuccess)
+				if (IsSuccess && (GameObject != null))
 				{
 					componentCache = GameObject.GetComponent<T>();
 				}
@@ -36,23 +37,38 @@ namespace ImpossibleOdds.Addressables
 			}
 		}
 
+		/// <summary>
+		/// Load the game object using its asset address.
+		/// </summary>
+		/// <param name="assetAddress">The address of the game object.</param>
 		public ComponentLoadingHandle(string assetAddress)
 		: base(assetAddress)
-		{
-			base.onCompleted += OnCompleted;
-		}
+		{ }
 
+		/// <summary>
+		/// Hook this loading handle into an existing/ongoing loading operation.
+		/// The loading handle takes over ownership of the operation, and releases it when it's disposed of.
+		/// </summary>
+		/// <param name="loadingHandle">The loading handle to hook into.</param>
 		public ComponentLoadingHandle(AsyncOperationHandle<GameObject> loadingHandle)
 		: base(loadingHandle)
-		{
-			base.onCompleted += OnCompleted;
-		}
+		{ }
 
+		/// <summary>
+		/// Load the game object using an asset reference.
+		/// </summary>
+		/// <param name="gameObjectReference">The asset reference.</param>
 		public ComponentLoadingHandle(AssetReferenceGameObject gameObjectReference)
 		: base(gameObjectReference)
-		{
-			base.onCompleted += OnCompleted;
-		}
+		{ }
+
+		/// <summary>
+		/// Load the game object using its resource location.
+		/// </summary>
+		/// <param name="location">The resource location of the game object.</param>
+		public ComponentLoadingHandle(IResourceLocation location)
+		: base(location)
+		{ }
 
 		/// <inheritdoc />
 		public new T WaitForCompletion()
@@ -68,8 +84,10 @@ namespace ImpossibleOdds.Addressables
 			base.Dispose();
 		}
 
-		private void OnCompleted(AssetLoadingHandle<GameObject> handle)
+		/// <inheritdoc />
+		protected override void InvokeCompletedEvents()
 		{
+			base.InvokeCompletedEvents();
 			onCompleted.InvokeIfNotNull(this);
 		}
 	}

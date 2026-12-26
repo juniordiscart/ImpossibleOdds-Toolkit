@@ -1,13 +1,29 @@
 ﻿using System;
-using ImpossibleOdds.ReflectionCaching;
+using System.Reflection;
 
 namespace ImpossibleOdds.Serialization.Caching
 {
 	/// <summary>
 	/// Interface for caching common info of a serializable member of an object.
 	/// </summary>
-	public interface ISerializableMember : IMemberAttributePair
+	public interface ISerializableMember
 	{
+		/// <summary>
+		/// The field or property this member pertains to.
+		/// </summary>
+		MemberInfo Member
+		{
+			get;
+		}
+
+		/// <summary>
+		/// The serialization attribute applied on the member.
+		/// </summary>
+		Attribute Attribute
+		{
+			get;
+		}
+
 		/// <summary>
 		/// Type of value the member stores.
 		/// </summary>

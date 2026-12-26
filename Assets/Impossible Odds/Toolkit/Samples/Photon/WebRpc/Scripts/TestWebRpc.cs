@@ -115,7 +115,7 @@ namespace ImpossibleOdds.Examples.Photon.WebRpc
 
 			if (!string.IsNullOrWhiteSpace(handle.DebugMessage))
 			{
-				LogMessage(string.Format("Debug message: {0}", handle.DebugMessage));
+				LogMessage($"Debug message: {handle.DebugMessage}");
 			}
 
 			LogMessage(string.Empty);

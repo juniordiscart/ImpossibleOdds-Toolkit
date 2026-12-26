@@ -6,6 +6,7 @@
         "ImpossibleOdds.Weblink",
         "ImpossibleOdds.Json",
         "ImpossibleOdds.Http",
+        "ImpossibleOdds.Runnables",
         "PhotonRealtime"
     ],
     "includePlatforms": [],

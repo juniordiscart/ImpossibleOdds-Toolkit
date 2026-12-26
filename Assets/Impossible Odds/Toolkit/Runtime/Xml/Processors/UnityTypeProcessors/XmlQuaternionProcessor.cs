@@ -1,4 +1,5 @@
-﻿using System.Xml.Linq;
+﻿using System.Xml;
+using System.Xml.Linq;
 using UnityEngine;
 
 namespace ImpossibleOdds.Xml.Processors
@@ -7,15 +8,11 @@ namespace ImpossibleOdds.Xml.Processors
 	{
 		private static readonly string[] XYZW = {"x", "y", "z", "w"};
 
-		public XmlQuaternionAttributesProcessor(XmlSerializationDefinition definition)
-		: base(definition)
-		{ }
-
 		public override string[] Keys => XYZW;
 
 		protected override XElement Serialize(Quaternion value)
 		{
-			XElement xmlElement = new XElement(string.Empty);
+			XElement xmlElement = CreateElement();
 			xmlElement.SetAttributeValue(XYZW[0], value.x);
 			xmlElement.SetAttributeValue(XYZW[1], value.y);
 			xmlElement.SetAttributeValue(XYZW[2], value.z);
@@ -26,10 +23,10 @@ namespace ImpossibleOdds.Xml.Processors
 		protected override Quaternion Deserialize(XElement xmlData)
 		{
 			return new Quaternion(
-				float.Parse(xmlData.Attribute(XYZW[0]).Value),
-				float.Parse(xmlData.Attribute(XYZW[1]).Value),
-				float.Parse(xmlData.Attribute(XYZW[2]).Value),
-				float.Parse(xmlData.Attribute(XYZW[3]).Value)
+				XmlConvert.ToSingle(xmlData.Attribute(XYZW[0]).Value),
+				XmlConvert.ToSingle(xmlData.Attribute(XYZW[1]).Value),
+				XmlConvert.ToSingle(xmlData.Attribute(XYZW[2]).Value),
+				XmlConvert.ToSingle(xmlData.Attribute(XYZW[3]).Value)
 			);
 		}
 	}
@@ -38,15 +35,11 @@ namespace ImpossibleOdds.Xml.Processors
 	{
 		private static readonly string[] XYZW = {"x", "y", "z", "w"};
 
-		public XmlQuaternionElementsProcessor(XmlSerializationDefinition definition)
-		: base(definition)
-		{ }
-
 		public override string[] Keys => XYZW;
 
 		protected override XElement Serialize(Quaternion value)
 		{
-			XElement xElement = new XElement(string.Empty);
+			XElement xElement = CreateElement();
 			xElement.Add(new XElement(XYZW[0], value.x));
 			xElement.Add(new XElement(XYZW[1], value.y));
 			xElement.Add(new XElement(XYZW[2], value.z));
@@ -58,18 +51,18 @@ namespace ImpossibleOdds.Xml.Processors
 		protected override Quaternion Deserialize(XElement xmlData)
 		{
 			return new Quaternion(
-				float.Parse(xmlData.Element(XYZW[0]).Value),
-				float.Parse(xmlData.Element(XYZW[1]).Value),
-				float.Parse(xmlData.Element(XYZW[2]).Value),
-				float.Parse(xmlData.Element(XYZW[3]).Value)
+				XmlConvert.ToSingle(xmlData.Element(XYZW[0]).Value),
+				XmlConvert.ToSingle(xmlData.Element(XYZW[1]).Value),
+				XmlConvert.ToSingle(xmlData.Element(XYZW[2]).Value),
+				XmlConvert.ToSingle(xmlData.Element(XYZW[3]).Value)
 			);
 		}
 	}
 
 	public class XmlQuaternionProcessor : UnityPrimitiveXmlSwitchProcessor<XmlQuaternionAttributesProcessor, XmlQuaternionElementsProcessor, Quaternion>
 	{
-		public XmlQuaternionProcessor(XmlSerializationDefinition definition, XmlPrimitiveProcessingMethod preferredProcessingMethod)
-		: this(new XmlQuaternionAttributesProcessor(definition), new XmlQuaternionElementsProcessor(definition), preferredProcessingMethod)
+		public XmlQuaternionProcessor(XmlPrimitiveProcessingMethod preferredProcessingMethod)
+		: this(new XmlQuaternionAttributesProcessor(), new XmlQuaternionElementsProcessor(), preferredProcessingMethod)
 		{ }
 
 		public XmlQuaternionProcessor(XmlQuaternionAttributesProcessor attributesProcessor, XmlQuaternionElementsProcessor elementsProcessor, XmlPrimitiveProcessingMethod preferredProcessingMethod)

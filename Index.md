@@ -31,7 +31,7 @@ This document is auto-stitched together using multiple documentation files into 
 <<[Docs/PhotonWebRPC.md]
 <!--BREAK-->
 
-<<[Docs/StateMachines.md]
+<<[Docs/Addressables.md]
 <!--BREAK-->
 
 # ![Impossible Odds Logo][Logo] C# Toolkit - Advanced Tools

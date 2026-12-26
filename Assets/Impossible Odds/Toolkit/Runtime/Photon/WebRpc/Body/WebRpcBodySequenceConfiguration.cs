@@ -6,7 +6,7 @@ namespace ImpossibleOdds.Photon.WebRpc
     /// <summary>
     /// Default sequence serialization configuration for WebRPC body processing.
     /// </summary>
-    public class WebRpcBodySequenceConfiguration : SequenceSerializationConfiguration<WebRpcArrayAttribute, WebRpcSequenceAttribute>
+    public class WebRpcBodySequenceConfiguration : SequenceSerializationConfiguration<WebRpcArrayAttribute, WebRpcIndexAttribute>
     {
         public WebRpcBodySequenceConfiguration()
             :base((i) => new ArrayList(i))

@@ -14,12 +14,12 @@ namespace Tests
 		{
 			HashSet<Type> supportedTypes = new HashSet<Type>();
 			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			DecimalProcessor processor = new DecimalProcessor(sd);
+			DecimalProcessor processor = new DecimalProcessor();
 
 			decimal dec = 123.12345M;
 			string decStr = dec.ToString(CultureInfo.InvariantCulture);
 
-			GenericSerializationProcessorTester<DecimalProcessor>.CanSerializeTest(processor, supportedTypes, new List<CanSerializeTestData>()
+			GenericSerializationProcessorTester<DecimalProcessor>.CanSerializeTest(processor.CanSerialize, sd, supportedTypes, new List<CanSerializeTestData>()
 			{
 				new CanSerializeTestData()
 				{
@@ -51,12 +51,12 @@ namespace Tests
 		{
 			HashSet<Type> supportedTypes = new HashSet<Type>();
 			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			DecimalProcessor processor = new DecimalProcessor(sd);
+			DecimalProcessor processor = new DecimalProcessor();
 
 			decimal dec = 123.12345M;
 			string decStr = dec.ToString(CultureInfo.InvariantCulture);
 
-			GenericDeserializationProcessorTester<DecimalProcessor>.CanDeserializeTest(processor, new List<CanDeserializeTestData>()
+			GenericDeserializationProcessorTester<DecimalProcessor>.CanDeserializeTest(processor.CanDeserialize, sd, new List<CanDeserializeTestData>()
 			{
 				new CanDeserializeTestData()
 				{
@@ -87,12 +87,12 @@ namespace Tests
 		{
 			HashSet<Type> supportedTypes = new HashSet<Type>();
 			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			DecimalProcessor processor = new DecimalProcessor(sd);
+			DecimalProcessor processor = new DecimalProcessor();
 
 			decimal dec = 123.12345M;
 			string decStr = dec.ToString(CultureInfo.InvariantCulture);
 
-			GenericSerializationProcessorTester<DecimalProcessor>.SerializeTest(processor, supportedTypes, new[]
+			GenericSerializationProcessorTester<DecimalProcessor>.SerializeTest(processor, sd, supportedTypes, new[]
 			{
 				new SerializeTestData()
 				{
@@ -139,12 +139,12 @@ namespace Tests
 		{
 			HashSet<Type> supportedTypes = new HashSet<Type>();
 			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			DecimalProcessor processor = new DecimalProcessor(sd);
+			DecimalProcessor processor = new DecimalProcessor();
 
 			decimal dec = 123.12345M;
 			string decStr = dec.ToString(CultureInfo.InvariantCulture);
 
-			GenericDeserializationProcessorTester<DecimalProcessor>.DeserializeTests(processor, new List<DeserializeTestData>()
+			GenericDeserializationProcessorTester<DecimalProcessor>.DeserializeTests(processor, sd, new List<DeserializeTestData>()
 			{
 				new DeserializeTestData()
 				{

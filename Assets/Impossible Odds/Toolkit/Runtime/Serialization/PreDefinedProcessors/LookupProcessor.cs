@@ -1,7 +1,5 @@
 ﻿using System;
 using System.Collections;
-using System.Linq;
-using System.Threading.Tasks;
 using ImpossibleOdds.Serialization.Caching;
 
 namespace ImpossibleOdds.Serialization.Processors
@@ -12,23 +10,32 @@ namespace ImpossibleOdds.Serialization.Processors
 	public class LookupProcessor : ISerializationProcessor, IDeserializationToTargetProcessor
 	{
 		public IParallelProcessingFeature ParallelProcessingFeature { get; set; }
-		public ISerializationDefinition Definition { get; }
 		public ILookupSerializationConfiguration Configuration { get; }
-		private bool ParallelProcessingEnabled => ParallelProcessingFeature is { Enabled: true};
 
-		public LookupProcessor(ISerializationDefinition definition, ILookupSerializationConfiguration configuration)
+		public LookupProcessor(ILookupSerializationConfiguration configuration)
 		{
-			definition.ThrowIfNull(nameof(definition));
 			configuration.ThrowIfNull(nameof(configuration));
-			Definition = definition;
 			Configuration = configuration;
 		}
 
 		/// <inheritdoc />
-		public virtual object Serialize(object objectToSerialize)
+		public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
 		{
-			this.ThrowIfCantSerialize(objectToSerialize);
-			
+			if (!CanSerialize(objectToSerialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Serialize(objectToSerialize, context);
+			return true;
+		}
+
+		/// <summary>
+		/// Serialize the object, which this processor accepts.
+		/// </summary>
+		protected virtual object Serialize(object objectToSerialize, in SerializationContext context)
+		{
 			// Accept null values.
 			if ((objectToSerialize == null))
 			{
@@ -42,22 +49,17 @@ namespace ImpossibleOdds.Serialization.Processors
 			IDictionary processedValues = Configuration.CreateLookupInstance(sourceValues.Count);
 			DictionaryCollectionTypeInfo collectionInfo = SerializationUtilities.GetCollectionTypeInfo(processedValues);
 
-			if (ParallelProcessingEnabled)
+			if (ParallelProcessingFeature.ShouldProcessInParallel(context, sourceValues.Count))
 			{
-				Parallel.ForEach(sourceValues.Cast<DictionaryEntry>(), entry =>
-				{
-					object processedKey = Serializer.Serialize(entry.Key, Definition);
-					object processedValue = Serializer.Serialize(entry.Value, Definition);
-					lock (processedValues) SerializationUtilities.InsertInLookup(processedValues, collectionInfo, processedKey, processedValue);
-				});
+				SerializeInParallel(sourceValues, processedValues, collectionInfo, context);
 			}
 			else
 			{
 				foreach (DictionaryEntry entry in sourceValues)
 				{
-					object processedKey = Serializer.Serialize(entry.Key, Definition);
-					object processedValue = Serializer.Serialize(entry.Value, Definition);
-					SerializationUtilities.InsertInLookup(processedValues, collectionInfo, processedKey, processedValue);
+					object processedKey = Serializer.Serialize(entry.Key, context);
+					object processedValue = Serializer.Serialize(entry.Value, context);
+					SerializationUtilities.InsertInLookup(processedValues, collectionInfo, processedKey, processedValue, context.Definition.FormatProvider);
 				}
 			}
 
@@ -65,10 +67,23 @@ namespace ImpossibleOdds.Serialization.Processors
 		}
 
 		/// <inheritdoc />
-		public virtual object Deserialize(Type targetType, object dataToDeserialize)
+		public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
 		{
-			this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
-			
+			if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Deserialize(targetType, dataToDeserialize, context);
+			return true;
+		}
+
+		/// <summary>
+		/// Deserialize the data to a new instance of the target type, which this processor accepts.
+		/// </summary>
+		protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
+		{
 			// If the value is null, we can just return already.
 			if (dataToDeserialize == null)
 			{
@@ -76,15 +91,27 @@ namespace ImpossibleOdds.Serialization.Processors
 			}
 
 			IDictionary targetCollection = Activator.CreateInstance(targetType, true) as IDictionary;
-			Deserialize(targetCollection, dataToDeserialize);
+			DeserializeInto(targetCollection, dataToDeserialize, context);
 			return targetCollection;
 		}
 
 		/// <inheritdoc />
-		public virtual void Deserialize(object deserializationTarget, object dataToDeserialize)
+		public bool TryDeserialize(object deserializationTarget, object dataToDeserialize, in SerializationContext context)
 		{
-			this.ThrowIfCantDeserializeToTarget(deserializationTarget, dataToDeserialize);
-			
+			if (!CanDeserialize(deserializationTarget, dataToDeserialize, context.Definition))
+			{
+				return false;
+			}
+
+			DeserializeInto(deserializationTarget, dataToDeserialize, context);
+			return true;
+		}
+
+		/// <summary>
+		/// Apply the data onto the existing target, which this processor accepts.
+		/// </summary>
+		protected virtual void DeserializeInto(object deserializationTarget, object dataToDeserialize, in SerializationContext context)
+		{
 			// If there is nothing to do...
 			if (dataToDeserialize == null)
 			{
@@ -95,45 +122,93 @@ namespace ImpossibleOdds.Serialization.Processors
 			IDictionary targetValues = (IDictionary)deserializationTarget;
 			DictionaryCollectionTypeInfo collectionInfo = SerializationUtilities.GetCollectionTypeInfo(targetValues);
 
-			if (ParallelProcessingEnabled && (sourceValues.Count > 1))
+			if (ParallelProcessingFeature.ShouldProcessInParallel(context, sourceValues.Count))
 			{
-				Parallel.ForEach(sourceValues.Cast<DictionaryEntry>(), entry =>
-				{
-					object processedKey = Serializer.Deserialize(collectionInfo.keyType, entry.Key, Definition);
-					object processedValue = Serializer.Deserialize(collectionInfo.valueType, entry.Value, Definition);
-					lock (targetValues) SerializationUtilities.InsertInLookup(targetValues, collectionInfo, processedKey, processedValue);
-				});
+				DeserializeInParallel(sourceValues, targetValues, collectionInfo, context);
 			}
 			else
 			{
 				foreach (DictionaryEntry entry in sourceValues)
 				{
-					object processedKey = Serializer.Deserialize(collectionInfo.keyType, entry.Key, Definition);
-					object processedValue = Serializer.Deserialize(collectionInfo.valueType, entry.Value, Definition);
-					SerializationUtilities.InsertInLookup(targetValues, collectionInfo, processedKey, processedValue);
+					object processedKey = Serializer.Deserialize(collectionInfo.keyType, entry.Key, context);
+					object processedValue = Serializer.Deserialize(collectionInfo.valueType, entry.Value, context);
+					SerializationUtilities.InsertInLookup(targetValues, collectionInfo, processedKey, processedValue, context.Definition.FormatProvider);
 				}
 			}
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanSerialize(object objectToSerialize)
+		/// <summary>
+		/// Processes the entries into slots first, and inserts them in the original order afterwards, so that no locking is needed.
+		/// Kept in a method of its own, so that processing sequentially doesn't allocate the closure of its lambda.
+		/// </summary>
+		private void SerializeInParallel(IDictionary sourceValues, IDictionary processedValues, DictionaryCollectionTypeInfo collectionInfo, in SerializationContext context)
 		{
+			DictionaryEntry[] entries = SerializationUtilities.GetEntries(sourceValues);
+			object[] keys = new object[entries.Length];
+			object[] values = new object[entries.Length];
+			ParallelProcessingFeature.ProcessIndices(context, entries.Length, (index, workerContext) =>
+			{
+				keys[index] = Serializer.Serialize(entries[index].Key, workerContext);
+				values[index] = Serializer.Serialize(entries[index].Value, workerContext);
+			});
+
+			for (int index = 0; index < entries.Length; ++index)
+			{
+				SerializationUtilities.InsertInLookup(processedValues, collectionInfo, keys[index], values[index], context.Definition.FormatProvider);
+			}
+		}
+
+		/// <summary>
+		/// Processes the entries into slots first, and inserts them in the original order afterwards, so that no locking is needed.
+		/// Kept in a method of its own, so that processing sequentially doesn't allocate the closure of its lambda.
+		/// </summary>
+		private void DeserializeInParallel(IDictionary sourceValues, IDictionary targetValues, DictionaryCollectionTypeInfo collectionInfo, in SerializationContext context)
+		{
+			DictionaryEntry[] entries = SerializationUtilities.GetEntries(sourceValues);
+			object[] keys = new object[entries.Length];
+			object[] values = new object[entries.Length];
+			ParallelProcessingFeature.ProcessIndices(context, entries.Length, (index, workerContext) =>
+			{
+				keys[index] = Serializer.Deserialize(collectionInfo.keyType, entries[index].Key, workerContext);
+				values[index] = Serializer.Deserialize(collectionInfo.valueType, entries[index].Value, workerContext);
+			});
+
+			for (int index = 0; index < entries.Length; ++index)
+			{
+				SerializationUtilities.InsertInLookup(targetValues, collectionInfo, keys[index], values[index], context.Definition.FormatProvider);
+			}
+		}
+
+		/// <summary>
+		/// Does this processor accept the object to serialize?
+		/// </summary>
+		public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
+		{
+			definition.ThrowIfNull(nameof(definition));
+
 			return objectToSerialize is null or IDictionary;
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+		/// <summary>
+		/// Does this processor accept the data to deserialize to the target type?
+		/// </summary>
+		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
 		{
 			targetType.ThrowIfNull(nameof(targetType));
+			definition.ThrowIfNull(nameof(definition));
 
 			// Check if the target implements the general IDictionary interface, if not, we can just skip altogether.
 			return typeof(IDictionary).IsAssignableFrom(targetType) && (dataToDeserialize is null or IDictionary);
 		}
 		
-		/// <inheritdoc />
-		public bool CanDeserialize(object deserializationTarget, object dataToDeserialize)
+		/// <summary>
+		/// Does this processor accept the data to apply onto the existing target?
+		/// </summary>
+		public bool CanDeserialize(object deserializationTarget, object dataToDeserialize, ISerializationDefinition definition)
 		{
-			return (deserializationTarget != null) && CanDeserialize(deserializationTarget.GetType(), dataToDeserialize);
+			definition.ThrowIfNull(nameof(definition));
+
+			return (deserializationTarget != null) && CanDeserialize(deserializationTarget.GetType(), dataToDeserialize, definition);
 		}
 	}
 }

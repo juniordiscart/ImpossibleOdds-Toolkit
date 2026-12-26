@@ -7,7 +7,7 @@ using ImpossibleOdds.ReflectionCaching;
 
 namespace ImpossibleOdds.Serialization.Caching
 {
-    internal class EnumSerializationReflectionMap : IReflectionMap
+    internal sealed class EnumSerializationReflectionMap
     {
         private const string EnumFlagSplit = ", "; // When flags are joined when converting to string.
 
@@ -51,7 +51,9 @@ namespace ImpossibleOdds.Serialization.Caching
         /// </summary>
         public bool IsFlag { get; }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// The enum type the reflection map applies to.
+        /// </summary>
         public Type Type { get; }
 
         /// <summary>

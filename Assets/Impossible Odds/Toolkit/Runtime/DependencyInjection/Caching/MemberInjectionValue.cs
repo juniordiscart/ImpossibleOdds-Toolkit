@@ -1,35 +1,45 @@
-﻿using System;
-using System.Reflection;
-using ImpossibleOdds.ReflectionCaching;
+﻿using System.Reflection;
 
 namespace ImpossibleOdds.DependencyInjection
 {
-	internal readonly struct MemberInjectionValue<TMemberInfo> : IMemberInjectionValue
+	internal readonly struct MemberInjectionValue<TMemberInfo>
 	where TMemberInfo : MemberInfo
 	{
-		public MemberInjectionValue(TMemberInfo member, InjectAttribute injectAttribute)
+		public MemberInjectionValue(TMemberInfo member, InjectAttribute[] injectAttributes)
 		{
 			member.ThrowIfNull(nameof(member));
-			injectAttribute.ThrowIfNull(nameof(injectAttribute));
+			injectAttributes.ThrowIfNull(nameof(injectAttributes));
 			Member = member;
-			Attribute = injectAttribute;
+			Attributes = injectAttributes;
 		}
 
 		/// <summary>
-		/// The member the attribute is applied to.
+		/// The member the attributes are applied to.
 		/// </summary>
 		public TMemberInfo Member { get; }
 
-		/// <inheritdoc />
-		public InjectAttribute Attribute { get; }
+		/// <summary>
+		/// The injection attributes applied on the member.
+		/// </summary>
+		public InjectAttribute[] Attributes { get; }
 
-		/// <inheritdoc />
-		public Type AttributeType => typeof(InjectAttribute);
+		/// <summary>
+		/// Checks whether any of the injection attributes on the member defines the injection identifier,
+		/// so that the injection identifiers of multiple attributes on the same member are merged.
+		/// </summary>
+		/// <param name="injectionId">The injection identifier to check. Null or empty checks for unnamed injection.</param>
+		/// <returns>True if the member should be injected for the injection identifier.</returns>
+		public bool IsInjectionIdDefined(string injectionId)
+		{
+			foreach (InjectAttribute attribute in Attributes)
+			{
+				if (attribute.IsInjectionIdDefined(injectionId))
+				{
+					return true;
+				}
+			}
 
-		/// <inheritdoc />
-		MemberInfo IMemberAttributePair.Member => Member;
-
-		/// <inheritdoc />
-		Attribute IMemberAttributePair.Attribute => Attribute;
+			return false;
+		}
 	}
 }

@@ -31,7 +31,7 @@ public class AsyncJsonProcessing : MonoBehaviour
 
 		for (int i = 0; i < jsonAssets.Count; ++i)
 		{
-			Log.Info("Reserialized asset asynchronously:\n{0}", serializationTasks[i].Result);
+			Log.Info($"Reserialized asset asynchronously:\n{serializationTasks[i].Result}");
 		}
 	}
 }

@@ -24,12 +24,12 @@ namespace ImpossibleOdds.DependencyInjection
 		{
 			if (string.IsNullOrEmpty(injectionId))
 			{
-				Log.Info(this.gameObject, "Injecting scene '{0}' with the scene dependency scope.", gameObject.scene.name);
+				Log.Info(this.gameObject, $"Injecting scene '{gameObject.scene.name}' with the scene dependency scope.");
 				gameObject.scene.GetRootGameObjects().Inject(DependencyContainer, true);
 			}
 			else
 			{
-				Log.Info(this.gameObject, "Injecting scene '{0}' with the scene dependency scope using '{1}' as injection identifier.", gameObject.scene.name, injectionId);
+				Log.Info(this.gameObject, $"Injecting scene '{gameObject.scene.name}' with the scene dependency scope using '{injectionId}' as injection identifier.");
 				gameObject.scene.GetRootGameObjects().Inject(DependencyContainer, injectionId, true);
 			}
 		}

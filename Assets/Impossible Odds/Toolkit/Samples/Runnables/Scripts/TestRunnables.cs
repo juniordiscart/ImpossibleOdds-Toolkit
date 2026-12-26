@@ -28,7 +28,7 @@
 
 		private void OnPrintFrames()
 		{
-			txtUpdateCounter.text = string.Format("Updates: {0}, Fixed updates: {1}", frameCounter.UpdateCounter, frameCounter.FixedUpdateCounter);
+			txtUpdateCounter.text = $"Updates: {frameCounter.UpdateCounter}, Fixed updates: {frameCounter.FixedUpdateCounter}";
 		}
 	}
 }

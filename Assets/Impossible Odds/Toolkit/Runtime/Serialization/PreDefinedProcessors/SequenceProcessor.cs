@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections;
-using System.Threading.Tasks;
 using ImpossibleOdds.Serialization.Caching;
 
 namespace ImpossibleOdds.Serialization.Processors
@@ -10,24 +9,33 @@ namespace ImpossibleOdds.Serialization.Processors
 	/// </summary>
 	public class SequenceProcessor : ISerializationProcessor, IDeserializationToTargetProcessor
 	{
-		public ISerializationDefinition Definition { get; }
 		public ISequenceSerializationConfiguration Configuration { get; }
 		public IParallelProcessingFeature ParallelProcessingFeature { get; set; }
-		private bool ParallelProcessingEnabled => ParallelProcessingFeature is { Enabled: true };
 
-		public SequenceProcessor(ISerializationDefinition definition, ISequenceSerializationConfiguration configuration)
+		public SequenceProcessor(ISequenceSerializationConfiguration configuration)
 		{
-			definition.ThrowIfNull(nameof(definition));
 			configuration.ThrowIfNull(nameof(configuration));
-			Definition = definition;
 			Configuration = configuration;
 		}
 
 		/// <inheritdoc />
-		public virtual object Serialize(object objectToSerialize)
+		public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
 		{
-			this.ThrowIfCantSerialize(objectToSerialize);
-			
+			if (!CanSerialize(objectToSerialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Serialize(objectToSerialize, context);
+			return true;
+		}
+
+		/// <summary>
+		/// Serialize the object, which this processor accepts.
+		/// </summary>
+		protected virtual object Serialize(object objectToSerialize, in SerializationContext context)
+		{
 			// Accept null values.
 			if ((objectToSerialize == null))
 			{
@@ -41,20 +49,16 @@ namespace ImpossibleOdds.Serialization.Processors
 			IList processedValues = Configuration.CreateSequenceInstance(sourceValues.Count);
 			ListCollectionTypeInfo collectionInfo = SerializationUtilities.GetCollectionTypeInfo(processedValues);
 
-			if (ParallelProcessingEnabled && (sourceValues.Count > 1))
+			if (ParallelProcessingFeature.ShouldProcessInParallel(context, sourceValues.Count))
 			{
-				Parallel.For(0, sourceValues.Count, index =>
-				{
-					object processedValue = Serializer.Serialize(sourceValues[index], Definition);
-					lock (processedValues) SerializationUtilities.InsertInList(processedValues, collectionInfo, index, processedValue);
-				});
+				SerializeInParallel(sourceValues, processedValues, collectionInfo, context);
 			}
 			else
 			{
 				for (int index = 0; index < sourceValues.Count; ++index)
 				{
-					object processedValue = Serializer.Serialize(sourceValues[index], Definition);
-					SerializationUtilities.InsertInList(processedValues, collectionInfo, index, processedValue);
+					object processedValue = Serializer.Serialize(sourceValues[index], context);
+					SerializationUtilities.InsertInList(processedValues, collectionInfo, index, processedValue, context.Definition.FormatProvider);
 				}
 			}
 
@@ -62,10 +66,23 @@ namespace ImpossibleOdds.Serialization.Processors
 		}
 
 		/// <inheritdoc />
-		public virtual object Deserialize(Type targetType, object dataToDeserialize)
+		public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
 		{
-			this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
-			
+			if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Deserialize(targetType, dataToDeserialize, context);
+			return true;
+		}
+
+		/// <summary>
+		/// Deserialize the data to a new instance of the target type, which this processor accepts.
+		/// </summary>
+		protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
+		{
 			// If the value is null, we can just assign it.
 			if (dataToDeserialize == null)
 			{
@@ -78,15 +95,27 @@ namespace ImpossibleOdds.Serialization.Processors
 				Array.CreateInstance(targetType.GetElementType(), ((IList)dataToDeserialize).Count) :
 				(IList)Activator.CreateInstance(targetType, true);
 
-			Deserialize(targetCollection, dataToDeserialize);
+			DeserializeInto(targetCollection, dataToDeserialize, context);
 			return targetCollection;
 		}
 
 		/// <inheritdoc />
-		public virtual void Deserialize(object deserializationTarget, object dataToDeserialize)
+		public bool TryDeserialize(object deserializationTarget, object dataToDeserialize, in SerializationContext context)
 		{
-			this.ThrowIfCantDeserializeToTarget(deserializationTarget, dataToDeserialize);
-			
+			if (!CanDeserialize(deserializationTarget, dataToDeserialize, context.Definition))
+			{
+				return false;
+			}
+
+			DeserializeInto(deserializationTarget, dataToDeserialize, context);
+			return true;
+		}
+
+		/// <summary>
+		/// Apply the data onto the existing target, which this processor accepts.
+		/// </summary>
+		protected virtual void DeserializeInto(object deserializationTarget, object dataToDeserialize, in SerializationContext context)
+		{
 			// If there is nothing to do...
 			if (dataToDeserialize == null)
 			{
@@ -97,43 +126,80 @@ namespace ImpossibleOdds.Serialization.Processors
 			IList targetValues = (IList)deserializationTarget;
 			ListCollectionTypeInfo collectionInfo = SerializationUtilities.GetCollectionTypeInfo(targetValues);
 
-			if (ParallelProcessingEnabled && (sourceValues.Count > 1))
+			if (ParallelProcessingFeature.ShouldProcessInParallel(context, sourceValues.Count))
 			{
-				Parallel.For(0, sourceValues.Count, index =>
-				{
-					object processedValue = collectionInfo.PostProcessValue(Serializer.Deserialize(collectionInfo.elementType, sourceValues[index], Definition));
-					lock (targetValues) SerializationUtilities.InsertInList(targetValues, collectionInfo, index, processedValue);
-				});
+				DeserializeInParallel(sourceValues, targetValues, collectionInfo, context);
 			}
 			else
 			{
 				for (int index = 0; index < sourceValues.Count; ++index)
 				{
-					object processedValue = collectionInfo.PostProcessValue(Serializer.Deserialize(collectionInfo.elementType, sourceValues[index], Definition));
-					SerializationUtilities.InsertInList(targetValues, collectionInfo, index, processedValue);
+					object processedValue = collectionInfo.PostProcessValue(Serializer.Deserialize(collectionInfo.elementType, sourceValues[index], context), context.Definition.FormatProvider);
+					SerializationUtilities.InsertInList(targetValues, collectionInfo, index, processedValue, context.Definition.FormatProvider);
 				}
 			}
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanSerialize(object objectToSerialize)
+		/// <summary>
+		/// Processes the values into slots first, and inserts them in order afterwards, so that no locking is needed.
+		/// Kept in a method of its own, so that processing sequentially doesn't allocate the closure of its lambda.
+		/// </summary>
+		private void SerializeInParallel(IList sourceValues, IList processedValues, ListCollectionTypeInfo collectionInfo, in SerializationContext context)
 		{
+			object[] results = new object[sourceValues.Count];
+			ParallelProcessingFeature.ProcessIndices(context, results.Length, (index, workerContext) => results[index] = Serializer.Serialize(sourceValues[index], workerContext));
+
+			for (int index = 0; index < results.Length; ++index)
+			{
+				SerializationUtilities.InsertInList(processedValues, collectionInfo, index, results[index], context.Definition.FormatProvider);
+			}
+		}
+
+		/// <summary>
+		/// Processes the values into slots first, and inserts them in order afterwards, so that no locking is needed.
+		/// Kept in a method of its own, so that processing sequentially doesn't allocate the closure of its lambda.
+		/// </summary>
+		private void DeserializeInParallel(IList sourceValues, IList targetValues, ListCollectionTypeInfo collectionInfo, in SerializationContext context)
+		{
+			object[] results = new object[sourceValues.Count];
+			ParallelProcessingFeature.ProcessIndices(context, results.Length, (index, workerContext) => results[index] = collectionInfo.PostProcessValue(Serializer.Deserialize(collectionInfo.elementType, sourceValues[index], workerContext), workerContext.Definition.FormatProvider));
+
+			for (int index = 0; index < results.Length; ++index)
+			{
+				SerializationUtilities.InsertInList(targetValues, collectionInfo, index, results[index], context.Definition.FormatProvider);
+			}
+		}
+
+		/// <summary>
+		/// Does this processor accept the object to serialize?
+		/// </summary>
+		public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
+		{
+			definition.ThrowIfNull(nameof(definition));
+
 			return objectToSerialize is null or IList;
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+		/// <summary>
+		/// Does this processor accept the data to deserialize to the target type?
+		/// </summary>
+		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
 		{
 			targetType.ThrowIfNull(nameof(targetType));
+			definition.ThrowIfNull(nameof(definition));
 
 			// Check if the target implements the general IList interface, if not, we can just skip it altogether.
 			return typeof(IList).IsAssignableFrom(targetType) && (dataToDeserialize is null or IList);
 		}
 		
-		/// <inheritdoc />
-		public bool CanDeserialize(object deserializationTarget, object dataToDeserialize)
+		/// <summary>
+		/// Does this processor accept the data to apply onto the existing target?
+		/// </summary>
+		public bool CanDeserialize(object deserializationTarget, object dataToDeserialize, ISerializationDefinition definition)
 		{
-			return (deserializationTarget != null) && CanDeserialize(deserializationTarget.GetType(), dataToDeserialize);
+			definition.ThrowIfNull(nameof(definition));
+
+			return (deserializationTarget != null) && CanDeserialize(deserializationTarget.GetType(), dataToDeserialize, definition);
 		}
 	}
 }

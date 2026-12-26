@@ -13,19 +13,6 @@ namespace ImpossibleOdds.Serialization.Processors
 
 		public PrimitiveProcessingMethod ProcessingMethod { get; set; }
 
-		public ISerializationDefinition Definition
-		{
-			get
-			{
-				return ProcessingMethod switch
-				{
-					PrimitiveProcessingMethod.Sequence => SequenceProcessor.Definition,
-					PrimitiveProcessingMethod.Lookup => LookupProcessor.Definition,
-					_ => throw new SerializationException($"Unsupported processing method ('{ProcessingMethod.ToString()}') to retrieve the serialization definition for.")
-				};
-			}
-		}
-
 		public UnityPrimitiveSwitchProcessor(TSequenceProcessor sequenceProcessor, TLookupProcessor lookupProcessor, PrimitiveProcessingMethod preferredProcessingMethod)
 		{
 			sequenceProcessor.ThrowIfNull(nameof(sequenceProcessor));
@@ -37,45 +24,63 @@ namespace ImpossibleOdds.Serialization.Processors
 		}
 
 		/// <inheritdoc />
-		public object Serialize(object objectToSerialize)
+		public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
 		{
-			return ProcessingMethod switch
+			switch (ProcessingMethod)
 			{
-				PrimitiveProcessingMethod.Sequence => SequenceProcessor.Serialize(objectToSerialize),
-				PrimitiveProcessingMethod.Lookup => LookupProcessor.Serialize(objectToSerialize),
-				_ => throw new SerializationException($"Unsupported processing method ('{ProcessingMethod.ToString()}') to serialize the value.")
-			};
+				case PrimitiveProcessingMethod.Sequence:
+					return SequenceProcessor.TrySerialize(objectToSerialize, context, out result);
+				case PrimitiveProcessingMethod.Lookup:
+					return LookupProcessor.TrySerialize(objectToSerialize, context, out result);
+				default:
+					// An unknown processing method handles nothing, so that the next processor is tried.
+					result = null;
+					return false;
+			}
 		}
 
 		/// <inheritdoc />
-		public object Deserialize(Type targetType, object dataToDeserialize)
+		public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
 		{
-			return ProcessingMethod switch
+			switch (ProcessingMethod)
 			{
-				PrimitiveProcessingMethod.Sequence => SequenceProcessor.Deserialize(targetType, dataToDeserialize),
-				PrimitiveProcessingMethod.Lookup => LookupProcessor.Deserialize(targetType, dataToDeserialize),
-				_ => throw new SerializationException($"Unsupported processing method ('{ProcessingMethod.ToString()}') to deserialize the value.")
-			};
+				case PrimitiveProcessingMethod.Sequence:
+					return SequenceProcessor.TryDeserialize(targetType, dataToDeserialize, context, out result);
+				case PrimitiveProcessingMethod.Lookup:
+					return LookupProcessor.TryDeserialize(targetType, dataToDeserialize, context, out result);
+				default:
+					// An unknown processing method handles nothing, so that the next processor is tried.
+					result = null;
+					return false;
+			}
 		}
 
-		/// <inheritdoc />
-		public bool CanSerialize(object objectToSerialize)
+		/// <summary>
+		/// Does the processor of the current processing method accept the object to serialize?
+		/// </summary>
+		public bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
 		{
+			definition.ThrowIfNull(nameof(definition));
+
 			return ProcessingMethod switch
 			{
-				PrimitiveProcessingMethod.Sequence => SequenceProcessor.CanSerialize(objectToSerialize),
-				PrimitiveProcessingMethod.Lookup => LookupProcessor.CanSerialize(objectToSerialize),
+				PrimitiveProcessingMethod.Sequence => SequenceProcessor.CanSerialize(objectToSerialize, definition),
+				PrimitiveProcessingMethod.Lookup => LookupProcessor.CanSerialize(objectToSerialize, definition),
 				_ => false
 			};
 		}
 
-		/// <inheritdoc />
-		public bool CanDeserialize(Type targetType, object dataToDeserialize)
+		/// <summary>
+		/// Does the processor of the current processing method accept the data to deserialize to the target type?
+		/// </summary>
+		public bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
 		{
+			definition.ThrowIfNull(nameof(definition));
+
 			return ProcessingMethod switch
 			{
-				PrimitiveProcessingMethod.Sequence => SequenceProcessor.CanDeserialize(targetType, dataToDeserialize),
-				PrimitiveProcessingMethod.Lookup => LookupProcessor.CanDeserialize(targetType, dataToDeserialize),
+				PrimitiveProcessingMethod.Sequence => SequenceProcessor.CanDeserialize(targetType, dataToDeserialize, definition),
+				PrimitiveProcessingMethod.Lookup => LookupProcessor.CanDeserialize(targetType, dataToDeserialize, definition),
 				_ => false
 			};
 		}

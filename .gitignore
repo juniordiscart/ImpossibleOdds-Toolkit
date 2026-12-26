@@ -40,3 +40,7 @@ Assets/Photon.meta
 ProjectSettings/ProjectSettings.asset
 Logs/*
 *.DS_Store
+.agents/*
+.claude/*
+UserSettings/*
+.idea/*

@@ -15,9 +15,9 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            ExactMatchProcessor processor = new ExactMatchProcessor(sd);
+            ExactMatchProcessor processor = new ExactMatchProcessor();
 
-            GenericSerializationProcessorTester<ExactMatchProcessor>.CanSerializeTest(processor, supportedTypes, new List<CanSerializeTestData>
+            GenericSerializationProcessorTester<ExactMatchProcessor>.CanSerializeTest(processor.CanSerialize, sd, supportedTypes, new List<CanSerializeTestData>
             {
                 new CanSerializeTestData
                 {
@@ -43,9 +43,9 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            ExactMatchProcessor processor = new ExactMatchProcessor(sd);
+            ExactMatchProcessor processor = new ExactMatchProcessor();
 
-            GenericDeserializationProcessorTester<ExactMatchProcessor>.CanDeserializeTest(processor, new List<CanDeserializeTestData>
+            GenericDeserializationProcessorTester<ExactMatchProcessor>.CanDeserializeTest(processor.CanDeserialize, sd, new List<CanDeserializeTestData>
             {
                 new CanDeserializeTestData
                 {
@@ -81,9 +81,9 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            ExactMatchProcessor processor = new ExactMatchProcessor(sd);
+            ExactMatchProcessor processor = new ExactMatchProcessor();
 
-            GenericSerializationProcessorTester<ExactMatchProcessor>.SerializeTest(processor, supportedTypes, new List<SerializeTestData>
+            GenericSerializationProcessorTester<ExactMatchProcessor>.SerializeTest(processor, sd, supportedTypes, new List<SerializeTestData>
             {
                 new SerializeTestData
                 {
@@ -157,9 +157,9 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            ExactMatchProcessor processor = new ExactMatchProcessor(sd);
+            ExactMatchProcessor processor = new ExactMatchProcessor();
 
-            GenericDeserializationProcessorTester<ExactMatchProcessor>.DeserializeTests(processor, new List<DeserializeTestData>
+            GenericDeserializationProcessorTester<ExactMatchProcessor>.DeserializeTests(processor, sd, new List<DeserializeTestData>
             {
                 new DeserializeTestData
                 {

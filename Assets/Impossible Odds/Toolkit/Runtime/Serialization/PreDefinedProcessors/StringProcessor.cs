@@ -4,19 +4,24 @@ namespace ImpossibleOdds.Serialization.Processors
 {
     public class StringProcessor : IDeserializationProcessor
     {
-        public ISerializationDefinition Definition { get; }
-
-        public StringProcessor(ISerializationDefinition definition)
+        /// <inheritdoc />
+        public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
         {
-            definition.ThrowIfNull(nameof(definition));
-            Definition = definition;
+            if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
+            {
+                result = null;
+                return false;
+            }
+
+            result = Deserialize(targetType, dataToDeserialize, context);
+            return true;
         }
 
-        /// <inheritdoc />
-        public virtual object Deserialize(Type targetType, object dataToDeserialize)
+        /// <summary>
+        /// Deserialize the data to a new instance of the target type, which this processor accepts.
+        /// </summary>
+        protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
         {
-            this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
-
             switch (dataToDeserialize)
             {
                 case string str:
@@ -24,7 +29,7 @@ namespace ImpossibleOdds.Serialization.Processors
                 case IConvertible convertible:
                     try
                     {
-                        return convertible.ToString(Definition.FormatProvider);
+                        return convertible.ToString(context.Definition.FormatProvider);
                     }
                     catch (Exception e)
                     {
@@ -35,10 +40,13 @@ namespace ImpossibleOdds.Serialization.Processors
             }
         }
 
-        /// <inheritdoc />
-        public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+        /// <summary>
+        /// Does this processor accept the data to deserialize to the target type?
+        /// </summary>
+        public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
         {
             targetType.ThrowIfNull(nameof(targetType));
+            definition.ThrowIfNull(nameof(definition));
 
             return
                 typeof(string).IsAssignableFrom(targetType) &&

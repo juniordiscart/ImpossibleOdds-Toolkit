@@ -44,6 +44,19 @@ namespace ImpossibleOdds.DependencyInjection
 			{
 				DependencyContainer = new DependencyContainer();
 			}
+
+			if ((DependencyContainer is DependencyContainer container) && string.IsNullOrEmpty(container.Name))
+			{
+				container.Name = ContainerName;
+			}
+		}
+
+		/// <summary>
+		/// The name given to this scope's container when it has none, to tell it apart while debugging.
+		/// </summary>
+		protected virtual string ContainerName
+		{
+			get => $"{GetType().Name} '{gameObject.name}' (scene '{gameObject.scene.name}')";
 		}
 
 		protected virtual void InstallBindings()

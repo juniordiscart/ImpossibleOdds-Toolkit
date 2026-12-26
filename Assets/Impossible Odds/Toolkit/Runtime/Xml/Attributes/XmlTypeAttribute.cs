@@ -4,7 +4,7 @@ using ImpossibleOdds.Serialization;
 namespace ImpossibleOdds.Xml
 {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct, AllowMultiple = true)]
-	public class XmlTypeAttribute : Attribute, ITypeResolutionParameter
+	public sealed class XmlTypeAttribute : Attribute, ITypeResolutionParameter
 	{
 		/// <inheritdoc />
 		public Type Target { get; }

@@ -6,8 +6,8 @@ namespace ImpossibleOdds.Serialization.Processors
 {
 	public class QuaternionSequenceProcessor : UnityPrimitiveSequenceProcessor<Quaternion>
 	{
-		public QuaternionSequenceProcessor(ISerializationDefinition definition, ISequenceSerializationConfiguration configuration)
-		: base(definition, configuration)
+		public QuaternionSequenceProcessor(ISequenceSerializationConfiguration configuration)
+		: base(configuration)
 		{ }
 
 		public override int Size => 4;
@@ -21,13 +21,13 @@ namespace ImpossibleOdds.Serialization.Processors
 				Convert.ToSingle(sequenceData[3]));
 		}
 
-		protected override IList Serialize(Quaternion value)
+		protected override IList Serialize(Quaternion value, in SerializationContext context)
 		{
 			IList result = Configuration.CreateSequenceInstance(Size);
-			result.Add(Serializer.Serialize(value.x, Definition));
-			result.Add(Serializer.Serialize(value.y, Definition));
-			result.Add(Serializer.Serialize(value.z, Definition));
-			result.Add(Serializer.Serialize(value.w, Definition));
+			result.Add(Serializer.Serialize(value.x, context));
+			result.Add(Serializer.Serialize(value.y, context));
+			result.Add(Serializer.Serialize(value.z, context));
+			result.Add(Serializer.Serialize(value.w, context));
 			return result;
 		}
 	}
@@ -36,19 +36,19 @@ namespace ImpossibleOdds.Serialization.Processors
 	{
 		private static readonly string[] XYZW = { "x", "y", "z", "w" };
 
-		public QuaternionLookupProcessor(ISerializationDefinition definition, ILookupSerializationConfiguration configuration)
-		: base(definition, configuration)
+		public QuaternionLookupProcessor(ILookupSerializationConfiguration configuration)
+		: base(configuration)
 		{ }
 
 		public override string[] Keys => XYZW;
 
-		protected override IDictionary Serialize(Quaternion value)
+		protected override IDictionary Serialize(Quaternion value, in SerializationContext context)
 		{
 			IDictionary result = Configuration.CreateLookupInstance(4);
-			result.Add(Serializer.Serialize(XYZW[0], Definition), Serializer.Serialize(value.x, Definition));
-			result.Add(Serializer.Serialize(XYZW[1], Definition), Serializer.Serialize(value.y, Definition));
-			result.Add(Serializer.Serialize(XYZW[2], Definition), Serializer.Serialize(value.z, Definition));
-			result.Add(Serializer.Serialize(XYZW[3], Definition), Serializer.Serialize(value.w, Definition));
+			result.Add(Serializer.Serialize(XYZW[0], context), Serializer.Serialize(value.x, context));
+			result.Add(Serializer.Serialize(XYZW[1], context), Serializer.Serialize(value.y, context));
+			result.Add(Serializer.Serialize(XYZW[2], context), Serializer.Serialize(value.z, context));
+			result.Add(Serializer.Serialize(XYZW[3], context), Serializer.Serialize(value.w, context));
 			return result;
 		}
 
@@ -64,8 +64,8 @@ namespace ImpossibleOdds.Serialization.Processors
 
 	public class QuaternionProcessor : UnityPrimitiveSwitchProcessor<QuaternionSequenceProcessor, QuaternionLookupProcessor, Quaternion>
 	{
-		public QuaternionProcessor(ISerializationDefinition definition, ISequenceSerializationConfiguration sequenceConfiguration, ILookupSerializationConfiguration lookupConfiguration, PrimitiveProcessingMethod preferredProcessingMethod)
-		: this(new QuaternionSequenceProcessor(definition, sequenceConfiguration), new QuaternionLookupProcessor(definition, lookupConfiguration), preferredProcessingMethod)
+		public QuaternionProcessor(ISequenceSerializationConfiguration sequenceConfiguration, ILookupSerializationConfiguration lookupConfiguration, PrimitiveProcessingMethod preferredProcessingMethod)
+		: this(new QuaternionSequenceProcessor(sequenceConfiguration), new QuaternionLookupProcessor(lookupConfiguration), preferredProcessingMethod)
 		{ }
 
 		public QuaternionProcessor(QuaternionSequenceProcessor sequenceProcessor, QuaternionLookupProcessor lookupProcessor, PrimitiveProcessingMethod preferredProcessingMethod)

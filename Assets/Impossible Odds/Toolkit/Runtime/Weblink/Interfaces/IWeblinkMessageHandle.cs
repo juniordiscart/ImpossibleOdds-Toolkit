@@ -24,9 +24,17 @@ namespace ImpossibleOdds.Weblink
 		}
 
 		/// <summary>
-		/// True when a response has been received.
+		/// True when the message has completed, failed, or was stopped.
 		/// </summary>
 		bool IsDone
+		{
+			get;
+		}
+
+		/// <summary>
+		/// True when the message was stopped before it could complete.
+		/// </summary>
+		bool IsStopped
 		{
 			get;
 		}

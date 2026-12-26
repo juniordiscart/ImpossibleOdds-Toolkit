@@ -1,20 +1,11 @@
 ﻿using System;
 using System.Reflection;
-using ImpossibleOdds.ReflectionCaching;
 using ImpossibleOdds.Serialization.Caching;
 
 namespace ImpossibleOdds.Serialization.Processors
 {
     public abstract class AbstractCustomObjectProcessor : ISerializationProcessor, IDeserializationProcessor
     {
-        public AbstractCustomObjectProcessor(ISerializationDefinition definition)
-        {
-            Definition = definition;
-        }
-
-        /// <inheritdoc />
-        public ISerializationDefinition Definition { get; }
-
         /// <summary>
         /// Does the serialization definition supports callbacks?
         /// </summary>
@@ -26,16 +17,20 @@ namespace ImpossibleOdds.Serialization.Processors
         public ICallbackFeature CallbackFeature { get; set; }
 
         /// <inheritdoc />
-        public abstract object Serialize(object objectToSerialize);
+        public abstract bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result);
 
         /// <inheritdoc />
-        public abstract object Deserialize(Type targetType, object dataToDeserialize);
+        public abstract bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result);
 
-        /// <inheritdoc />
-        public abstract bool CanSerialize(object objectToSerialize);
+        /// <summary>
+        /// Does this processor accept the object to serialize?
+        /// </summary>
+        public abstract bool CanSerialize(object objectToSerialize, ISerializationDefinition definition);
 
-        /// <inheritdoc />
-        public abstract bool CanDeserialize(Type targetType, object dataToDeserialize);
+        /// <summary>
+        /// Does this processor accept the data to deserialize to the target type?
+        /// </summary>
+        public abstract bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition);
 
         /// <summary>
         /// Let the target object know that serialization will start.
@@ -108,7 +103,7 @@ namespace ImpossibleOdds.Serialization.Processors
                 if (callback.Parameters.Length > 0)
                 {
                     ParameterInfo[] callbackParameters = callback.Parameters;
-                    object[] callbackParams = TypeReflectionUtilities.GetParameterInvocationList(callbackParameters.Length);
+                    object[] callbackParams = new object[callbackParameters.Length];
                     for (int i = 0; i < callbackParameters.Length; ++i)
                     {
                         Type parameterType = callbackParameters[i].ParameterType;
@@ -119,7 +114,6 @@ namespace ImpossibleOdds.Serialization.Processors
                     }
 
                     callback.Method.Invoke(target, callbackParams);
-                    TypeReflectionUtilities.ReturnParameterInvocationList(callbackParams);
                 }
                 else
                 {

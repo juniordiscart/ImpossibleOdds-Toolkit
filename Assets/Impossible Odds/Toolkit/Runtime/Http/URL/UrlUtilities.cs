@@ -70,7 +70,7 @@ namespace ImpossibleOdds.Http
 
 			if (baseUrl.Contains("?"))
 			{
-				return string.Format(baseUrl.EndsWith("&") ? "{0}{1}" : "{0}&{1}", baseUrl, paramKeyValue);
+				return baseUrl.EndsWith("&") ? $"{baseUrl}{paramKeyValue}" : $"{baseUrl}&{paramKeyValue}";
 			}
 
 			return $"{baseUrl}?{paramKeyValue}";

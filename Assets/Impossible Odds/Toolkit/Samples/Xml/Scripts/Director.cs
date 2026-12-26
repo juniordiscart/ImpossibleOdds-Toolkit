@@ -33,25 +33,25 @@
 		[OnXmlSerializing]
 		private void OnSerializing()
 		{
-			SerializationLog.AppendLine(string.Format("Serializing director with name {0}.", Name));
+			SerializationLog.AppendLine($"Serializing director with name {Name}.");
 		}
 
 		[OnXmlSerialized]
 		private void OnSerialized()
 		{
-			SerializationLog.AppendLine(string.Format("Serialized director with name {0}.", Name));
+			SerializationLog.AppendLine($"Serialized director with name {Name}.");
 		}
 
 		[OnXmlDeserializing]
 		private void OnDeserializing()
 		{
-			SerializationLog.AppendLine(string.Format("Deserializing director. No name available yet."));
+			SerializationLog.AppendLine("Deserializing director. No name available yet.");
 		}
 
 		[OnXmlDeserialized]
 		private void OnDeserialized()
 		{
-			SerializationLog.AppendLine(string.Format("Deserialized director with name {0}.", Name));
+			SerializationLog.AppendLine($"Deserialized director with name {Name}.");
 		}
 	}
 }

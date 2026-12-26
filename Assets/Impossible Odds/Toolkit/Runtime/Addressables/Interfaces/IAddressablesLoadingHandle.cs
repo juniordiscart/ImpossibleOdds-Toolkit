@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -11,12 +11,13 @@ namespace ImpossibleOdds.Addressables
 	public interface IAddressablesLoadingHandle : IEnumerator, IDisposable
 	{
 		/// <summary>
-		/// Invoked when the handle has finished loaded.
+		/// Invoked when the handle has finished loading, regardless of whether it succeeded.
+		/// Not invoked when the handle is disposed of before loading has finished.
 		/// </summary>
 		event Action<IAddressablesLoadingHandle> onCompleted;
 
 		/// <summary>
-		/// Is the handle done loading the asset?
+		/// Is the handle done loading the asset? Also true once the handle is disposed of.
 		/// </summary>
 		bool IsDone
 		{
@@ -24,7 +25,7 @@ namespace ImpossibleOdds.Addressables
 		}
 
 		/// <summary>
-		/// Did the handle succeed in loading the asset?
+		/// Did the handle succeed in loading the asset? Always false once the handle is disposed of.
 		/// </summary>
 		bool IsSuccess
 		{
@@ -48,7 +49,7 @@ namespace ImpossibleOdds.Addressables
 		}
 
 		/// <summary>
-		/// The loaded asset, if the operation succeeded.
+		/// The loaded asset, if the operation succeeded. The default value otherwise.
 		/// </summary>
 		object Result
 		{
@@ -56,7 +57,8 @@ namespace ImpossibleOdds.Addressables
 		}
 
 		/// <summary>
-		/// The task for awaiting the loading asynchronously.
+		/// The task for awaiting the loading asynchronously. It completes with the result when loading has finished,
+		/// which is the default value when loading failed, and is cancelled when the handle is disposed of before loading has finished.
 		/// </summary>
 		Task Task
 		{
@@ -66,6 +68,7 @@ namespace ImpossibleOdds.Addressables
 		/// <summary>
 		/// Synchronously wait for the asset loading to complete.
 		/// </summary>
+		/// <returns>The result of the loading operation, or the default value when it failed or the handle was disposed of.</returns>
 		object WaitForCompletion();
 	}
 

@@ -9,7 +9,7 @@ namespace ImpossibleOdds.Json
     public class JsonLookupConfiguration : LookupSerializationConfiguration<JsonObjectAttribute, JsonFieldAttribute>
     {
         public JsonLookupConfiguration()
-            : base((i) => new Dictionary<string, object>())
+            : base((capacity) => new Dictionary<string, object>(capacity))
         { }
     }
 }

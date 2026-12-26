@@ -30,14 +30,14 @@ public class SerializationCallbacks : MonoBehaviour
 		// InterfaceMapping iMappingA = typeof(JsonClassA).GetInterfaceMap(typeof(IJsonClass<int>));
 		// InterfaceMapping iMappingB = typeof(JsonClassB).GetInterfaceMap(typeof(IJsonClass<int>));
 
-		// Log.Info("Can the override method's base definition be matched? {0}", baseMethod == overrideMethod.GetBaseDefinition());
-		// Log.Info("Can the second degree override method's base definition be matched directly to the base? {0}", baseMethod == secondDegreeOverrideMethod.GetBaseDefinition());
-		// Log.Info("Can the second degree override method's base definition be matched to its first-order base? {0}", overrideMethod == secondDegreeOverrideMethod.GetBaseDefinition());
-		// Log.Info("Can the base method be found in the interface mapping? {0}", iMappingA.TargetMethods.Contains(baseMethod));
-		// Log.Info("Can the override method be found in the interface mapping? {0}", iMappingB.TargetMethods.Contains(overrideMethod));
-		// Log.Info("Is the base method virtual? {0}", baseMethod.IsVirtual);
-		// Log.Info("Is the override method virtual? {0}", overrideMethod.IsVirtual);
-		// Log.Info("Is the new method virtual? {0}", newMethod.IsVirtual);
+		// Log.Info($"Can the override method's base definition be matched? {baseMethod == overrideMethod.GetBaseDefinition()}");
+		// Log.Info($"Can the second degree override method's base definition be matched directly to the base? {baseMethod == secondDegreeOverrideMethod.GetBaseDefinition()}");
+		// Log.Info($"Can the second degree override method's base definition be matched to its first-order base? {overrideMethod == secondDegreeOverrideMethod.GetBaseDefinition()}");
+		// Log.Info($"Can the base method be found in the interface mapping? {iMappingA.TargetMethods.Contains(baseMethod)}");
+		// Log.Info($"Can the override method be found in the interface mapping? {iMappingB.TargetMethods.Contains(overrideMethod)}");
+		// Log.Info($"Is the base method virtual? {baseMethod.IsVirtual}");
+		// Log.Info($"Is the override method virtual? {overrideMethod.IsVirtual}");
+		// Log.Info($"Is the new method virtual? {newMethod.IsVirtual}");
 
 		// PropertyInfo interfacePropertyInfo = typeof(IJsonClass).GetProperty(nameof(IJsonClass.SomeValue));
 		// PropertyInfo implementedPropertyInfo = typeof(JsonClassA).GetProperty(nameof(JsonClassA.SomeValue));
@@ -65,12 +65,12 @@ public class SerializationCallbacks : MonoBehaviour
 		{
 			get
 			{
-				Log.Info("Getting some value from {0}", typeof(JsonClassA).Name);
+				Log.Info($"Getting some value from {typeof(JsonClassA).Name}");
 				return someValue;
 			}
 			set
 			{
-				Log.Info("Setting some value on {0}", typeof(JsonClassA).Name);
+				Log.Info($"Setting some value on {typeof(JsonClassA).Name}");
 				someValue = value;
 			}
 		}
@@ -78,7 +78,7 @@ public class SerializationCallbacks : MonoBehaviour
 		[OnJsonSerializing]
 		public virtual void OnSerializationCallback()
 		{
-			Log.Info("Serializing object of type {0}.", typeof(JsonClassA).Name);
+			Log.Info($"Serializing object of type {typeof(JsonClassA).Name}.");
 		}
 	}
 
@@ -95,7 +95,7 @@ public class SerializationCallbacks : MonoBehaviour
 		public override void OnSerializationCallback()
 		{
 			// base.OnSerializationCallback();
-			Log.Info("Serializing object of type {0}.", typeof(JsonClassB).Name);
+			Log.Info($"Serializing object of type {typeof(JsonClassB).Name}.");
 		}
 	}
 
@@ -111,7 +111,7 @@ public class SerializationCallbacks : MonoBehaviour
 		public new void OnSerializationCallback()
 		{
 			// base.OnSerializationCallback();
-			Log.Info("Serializing object of type {0}.", typeof(JsonClassC).Name);
+			Log.Info($"Serializing object of type {typeof(JsonClassC).Name}.");
 		}
 	}
 
@@ -128,7 +128,7 @@ public class SerializationCallbacks : MonoBehaviour
 		public override void OnSerializationCallback()
 		{
 			// base.OnSerializationCallback();
-			Log.Info("Serializing object of type {0}.", typeof(JsonClassD).Name);
+			Log.Info($"Serializing object of type {typeof(JsonClassD).Name}.");
 		}
 	}
 }

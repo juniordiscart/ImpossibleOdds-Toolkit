@@ -14,20 +14,29 @@ namespace ImpossibleOdds.Xml.Processors
 	{
 		private readonly BinaryFormatter binaryFormatter;
 
-		public ISerializationDefinition Definition { get; }
-
-		public XmlCDataProcessor(ISerializationDefinition definition)
+		public XmlCDataProcessor()
 		{
-			definition.ThrowIfNull(nameof(definition));
-			Definition = definition;
 			binaryFormatter = new BinaryFormatter();
 		}
 
 		/// <inheritdoc />
-		public virtual object Serialize(object objectToSerialize)
+		public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
 		{
-			this.ThrowIfCantSerialize(objectToSerialize);
-			
+			if (!CanSerialize(objectToSerialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Serialize(objectToSerialize, context);
+			return true;
+		}
+
+		/// <summary>
+		/// Serialize the object, which this processor accepts.
+		/// </summary>
+		protected virtual object Serialize(object objectToSerialize, in SerializationContext context)
+		{
 			if (objectToSerialize is null or string)
 			{
 				return objectToSerialize;
@@ -52,10 +61,23 @@ namespace ImpossibleOdds.Xml.Processors
 		}
 
 		/// <inheritdoc />
-		public virtual object Deserialize(Type targetType, object dataToDeserialize)
+		public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
 		{
-			this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
-			
+			if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Deserialize(targetType, dataToDeserialize, context);
+			return true;
+		}
+
+		/// <summary>
+		/// Deserialize the data to a new instance of the target type, which this processor accepts.
+		/// </summary>
+		protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
+		{
 			// If the data is a string, then either assign it directly, or convert it to a binary string.
 			if ((dataToDeserialize is string stringData))
 			{
@@ -96,16 +118,23 @@ namespace ImpossibleOdds.Xml.Processors
 
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanSerialize(object objectToSerialize)
+		/// <summary>
+		/// Does this processor accept the object to serialize?
+		/// </summary>
+		public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
 		{
+			definition.ThrowIfNull(nameof(definition));
+
 			return true;
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+		/// <summary>
+		/// Does this processor accept the data to deserialize to the target type?
+		/// </summary>
+		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
 		{
 			targetType.ThrowIfNull(nameof(targetType));
+			definition.ThrowIfNull(nameof(definition));
 
 			return
 				((dataToDeserialize != null) || !SerializationUtilities.IsNullableType(targetType)) &&

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using ImpossibleOdds.Json;
 using ImpossibleOdds.Serialization;
 using ImpossibleOdds.Serialization.Processors;
 using NUnit.Framework;
@@ -13,7 +14,7 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            VersionProcessor processor = new VersionProcessor(sd);
+            VersionProcessor processor = new VersionProcessor();
 
             Version version12 = new Version(1, 2);
             Version version123 = new Version(1, 2, 3);
@@ -26,7 +27,7 @@ namespace Tests
             List<object> onlyVersionData = new List<object>() { version12, version123, version1234 };
             List<object> allButVersionData = new List<object>() { null, string.Empty, " ", 101, version12Str, version123Str, version1234Str };
 
-            GenericSerializationProcessorTester<VersionProcessor>.CanSerializeTest(processor, supportedTypes, new List<CanSerializeTestData>()
+            GenericSerializationProcessorTester<VersionProcessor>.CanSerializeTest(processor.CanSerialize, sd, supportedTypes, new List<CanSerializeTestData>()
             {
                 new CanSerializeTestData()
                 {
@@ -58,7 +59,7 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            VersionProcessor processor = new VersionProcessor(sd);
+            VersionProcessor processor = new VersionProcessor();
 
             Version version12 = new Version(1, 2);
             Version version123 = new Version(1, 2, 3);
@@ -67,7 +68,7 @@ namespace Tests
             string version123Str = version123.ToString();
             string version1234Str = version1234.ToString();
 
-            GenericDeserializationProcessorTester<VersionProcessor>.CanDeserializeTest(processor, new List<CanDeserializeTestData>()
+            GenericDeserializationProcessorTester<VersionProcessor>.CanDeserializeTest(processor.CanDeserialize, sd, new List<CanDeserializeTestData>()
             {
                 new CanDeserializeTestData()
                 {
@@ -105,7 +106,7 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            VersionProcessor processor = new VersionProcessor(sd);
+            VersionProcessor processor = new VersionProcessor();
 
             Version version12 = new Version(1, 2);
             Version version123 = new Version(1, 2, 3);
@@ -114,7 +115,7 @@ namespace Tests
             string version123Str = version123.ToString();
             string version1234Str = version1234.ToString();
 
-            GenericSerializationProcessorTester<VersionProcessor>.SerializeTest(processor, supportedTypes, new List<SerializeTestData>()
+            GenericSerializationProcessorTester<VersionProcessor>.SerializeTest(processor, sd, supportedTypes, new List<SerializeTestData>()
             {
                 new SerializeTestData()
                 {
@@ -195,12 +196,48 @@ namespace Tests
             });
         }
 
+        private static IEnumerable<Version> RoundTripVersions => new[]
+        {
+            new Version(1, 2),
+            new Version(1, 2, 3),
+            new Version(1, 2, 3, 4),
+            new Version(0, 0),
+            new Version(int.MaxValue, 0, 0, int.MaxValue)
+        };
+
+        [Test]
+        public void RoundTripAsStringKeepsAllComponents([ValueSource(nameof(RoundTripVersions))] Version version)
+        {
+            TestSerializationDefinition sd = new TestSerializationDefinition(new HashSet<Type>() { typeof(string) });
+            VersionProcessor processor = new VersionProcessor();
+
+            object serialized = processor.SerializeValue(sd, version);
+            Assert.AreEqual(version.ToString(), serialized);
+
+            object deserialized = processor.DeserializeValue(sd, typeof(Version), serialized);
+            Assert.AreEqual(version, deserialized);
+        }
+
+        [JsonObject]
+        public class VersionOwner
+        {
+            [JsonField]
+            public Version Version;
+        }
+
+        [Test]
+        public void RoundTripThroughJson([ValueSource(nameof(RoundTripVersions))] Version version)
+        {
+            VersionOwner result = JsonProcessor.Deserialize<VersionOwner>(JsonProcessor.Serialize(new VersionOwner { Version = version }));
+            Assert.AreEqual(version, result.Version);
+        }
+
         [Test]
         public void DeserializeTests()
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            VersionProcessor processor = new VersionProcessor(sd);
+            VersionProcessor processor = new VersionProcessor();
 
             Version version12 = new Version(1, 2);
             Version version123 = new Version(1, 2, 3);
@@ -209,7 +246,7 @@ namespace Tests
             string version123Str = version123.ToString();
             string version1234Str = version1234.ToString();
 
-            GenericDeserializationProcessorTester<VersionProcessor>.DeserializeTests(processor, new List<DeserializeTestData>()
+            GenericDeserializationProcessorTester<VersionProcessor>.DeserializeTests(processor, sd, new List<DeserializeTestData>()
             {
                 new DeserializeTestData()
                 {

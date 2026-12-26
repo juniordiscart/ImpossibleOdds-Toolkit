@@ -11,6 +11,7 @@ namespace ImpossibleOdds.DependencyInjection
 	public class CompositeDependencyContainer : IReadOnlyDependencyContainer, IEnumerable<IReadOnlyDependencyContainer>
 	{
 		private readonly List<IReadOnlyDependencyContainer> containers = null;
+		private string name = null;
 
 		public CompositeDependencyContainer()
 		{
@@ -25,6 +26,16 @@ namespace ImpossibleOdds.DependencyInjection
 		public CompositeDependencyContainer(params IReadOnlyDependencyContainer[] containers)
 		{
 			this.containers = new List<IReadOnlyDependencyContainer>(containers);
+		}
+
+		/// <summary>
+		/// A name to tell this container apart while debugging.
+		/// When not set, it is made up of the names of its child containers.
+		/// </summary>
+		public string Name
+		{
+			get => string.IsNullOrEmpty(name) ? $"Composite({string.Join(", ", containers.Select(c => string.IsNullOrEmpty(c.Name) ? c.GetType().Name : c.Name))})" : name;
+			set => name = value;
 		}
 
 		/// <summary>
@@ -112,6 +123,23 @@ namespace ImpossibleOdds.DependencyInjection
 			}
 
 			return null;
+		}
+
+		/// <inheritdoc />
+		/// <remarks>The origin names the child container that supplies the binding.</remarks>
+		public bool TryGetBindingOrigin(Type typeKey, out BindingOrigin origin)
+		{
+			typeKey.ThrowIfNull(nameof(typeKey));
+			foreach (IReadOnlyDependencyContainer container in containers)
+			{
+				if (container.TryGetBindingOrigin(typeKey, out origin))
+				{
+					return true;
+				}
+			}
+
+			origin = default;
+			return false;
 		}
 
 		public IEnumerator<IReadOnlyDependencyContainer> GetEnumerator()

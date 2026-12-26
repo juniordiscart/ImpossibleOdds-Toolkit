@@ -8,9 +8,5 @@
 		public WeblinkException(string errMsg)
 		: base(errMsg)
 		{ }
-
-		public WeblinkException(string errMsg, params object[] format)
-		: base(string.Format(errMsg, format))
-		{ }
 	}
 }

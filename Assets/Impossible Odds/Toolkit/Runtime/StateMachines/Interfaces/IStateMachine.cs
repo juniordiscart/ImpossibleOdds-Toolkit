@@ -4,9 +4,19 @@ using ImpossibleOdds.Runnables;
 
 namespace ImpossibleOdds.StateMachines
 {
+	/// <summary>
+	/// A state machine, independent of the type of its state keys. Keys passed to it must be of the state machine's key type.
+	/// </summary>
 	public interface IStateMachine : IRunnable
 	{
+		/// <summary>
+		/// Called after the state machine moved to a new state, with the key of that state.
+		/// </summary>
 		event Action<object> onStateChanged;
+
+		/// <summary>
+		/// Called when a transition triggered, before the state machine moves to the transition's destination state.
+		/// </summary>
 		event Action<IStateTransition> onTransitionTriggered;
 
 		/// <summary>
@@ -65,7 +75,7 @@ namespace ImpossibleOdds.StateMachines
 		/// <summary>
 		/// Add a transition between two states.
 		/// </summary>
-		/// <param name="transition"></param>
+		/// <param name="transition">The transition to add to the state machine.</param>
 		void AddTransition(IStateTransition transition);
 
 		/// <summary>
@@ -81,11 +91,24 @@ namespace ImpossibleOdds.StateMachines
 		void RemoveTransition(IStateTransition transition);
 	}
 
+	/// <summary>
+	/// A state machine with states identified by keys of type <typeparamref name="TStateKey"/>.
+	/// </summary>
 	public interface IStateMachine<TStateKey> : IStateMachine
 	{
+		/// <summary>
+		/// Called after the state machine moved to a new state, with the key of that state.
+		/// </summary>
 		new event Action<TStateKey> onStateChanged;
+
+		/// <summary>
+		/// Called when a transition triggered, before the state machine moves to the transition's destination state.
+		/// </summary>
 		new event Action<IStateTransition<TStateKey>> onTransitionTriggered;
 
+		/// <summary>
+		/// The current state the state machine resides in.
+		/// </summary>
 		new TStateKey CurrentState
 		{
 			get;

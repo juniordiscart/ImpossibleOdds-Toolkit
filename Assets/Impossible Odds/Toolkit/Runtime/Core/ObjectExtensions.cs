@@ -37,7 +37,7 @@ namespace ImpossibleOdds
 
 			if (argument is UnityEngine.Object unityArg)
 			{
-				Log.Error(unityArg, "Argument '{0}' is null.", argumentName);
+				Log.Error(unityArg, $"Argument '{argumentName}' is null.");
 			}
 			else
 			{

@@ -15,10 +15,10 @@ namespace ImpossibleOdds.Xml
 		private readonly IDeserializationProcessor[] deserializationProcessors;
 
 		/// <inheritdoc />
-		public IEnumerable<ISerializationProcessor> SerializationProcessors => serializationProcessors;
+		public IReadOnlyList<ISerializationProcessor> SerializationProcessors => serializationProcessors;
 
 		/// <inheritdoc />
-		public IEnumerable<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
+		public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
 
 		/// <inheritdoc />
 		public IFormatProvider FormatProvider { get; set; } = CultureInfo.InvariantCulture;
@@ -42,18 +42,18 @@ namespace ImpossibleOdds.Xml
 
 			List<IProcessor> processors = new List<IProcessor>()
 			{
-				new NullValueProcessor(this),
-				new ExactMatchProcessor(this),
-				new EnumProcessor(this)
+				new NullValueProcessor(),
+				new ExactMatchProcessor(),
+				new EnumProcessor()
 				{
 					AliasFeature = new EnumAliasFeature<XmlEnumStringAttribute, XmlEnumAliasAttribute>()
 				},
-				new PrimitiveTypeProcessor(this),
-				new DecimalProcessor(this),
-				new DateTimeProcessor(this),
-				new VersionProcessor(this),
-				new GuidProcessor(this),
-				new StringProcessor(this),
+				new PrimitiveTypeProcessor(),
+				new DecimalProcessor(),
+				new DateTimeProcessor(),
+				new VersionProcessor(),
+				new GuidProcessor(),
+				new StringProcessor(),
 			};
 
 			serializationProcessors = processors.Where(p => p is ISerializationProcessor).Cast<ISerializationProcessor>().ToArray();

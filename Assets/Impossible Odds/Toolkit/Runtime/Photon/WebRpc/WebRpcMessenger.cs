@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.Concurrent;
 using ExitGames.Client.Photon;
 using ImpossibleOdds.Http;
+using ImpossibleOdds.Runnables;
 using ImpossibleOdds.Weblink;
 using ImpossibleOdds.Serialization;
 using Photon.Realtime;
@@ -22,6 +23,47 @@ namespace ImpossibleOdds.Photon.WebRpc
 		private IWebRpcMessageConfigurator messageConfigurator;
 		private readonly LoadBalancingClient photonClient;
 		private readonly ConcurrentDictionary<object, WebRpcMessageHandle> pendingCalls;
+		private readonly TimeoutRunnable timeoutRunnable;
+		private TimeSpan timeout = TimeSpan.Zero;
+		private Runner timeoutRunner = null;
+
+		/// <summary>
+		/// Raised when Photon reports that a WebRPC call failed without identifying which call it was,
+		/// e.g. because the application isn't configured for WebRPC, too many requests are sent, or the web service failed.
+		/// The pending call can't be matched to this error, so it only completes when its <see cref="Timeout"/> expires, or when it is stopped.
+		/// </summary>
+		public event Action<OperationResponse> onWebRpcError;
+
+		/// <summary>
+		/// How long to wait for a response before the call fails with its handle marked as timed out.
+		/// Zero, the default, disables the timeout. When enabled, pending calls are checked every frame using the global runner.
+		/// Note: Photon doesn't identify the call when it reports some errors. Without a timeout, those calls remain pending until stopped.
+		/// </summary>
+		public TimeSpan Timeout
+		{
+			get => timeout;
+			set
+			{
+				if (value < TimeSpan.Zero)
+				{
+					throw new ArgumentOutOfRangeException(nameof(value), "The timeout cannot be negative.");
+				}
+
+				timeout = value;
+				if (timeout > TimeSpan.Zero)
+				{
+					if (timeoutRunner == null)
+					{
+						timeoutRunner = GlobalRunner.Get;
+						timeoutRunner.AddUpdate(timeoutRunnable);
+					}
+				}
+				else
+				{
+					RemoveTimeoutRunnable();
+				}
+			}
+		}
 
 		/// <summary>
 		/// The configurator used by the messenger for handling the URL and body of the requests and incoming responses.
@@ -54,6 +96,7 @@ namespace ImpossibleOdds.Photon.WebRpc
 			this.photonClient = photonClient;
 			this.messageConfigurator = configurator;
 			this.pendingCalls = new ConcurrentDictionary<object, WebRpcMessageHandle>();
+			this.timeoutRunnable = new TimeoutRunnable(this);
 
 			photonClient.AddCallbackTarget(this);
 		}
@@ -64,6 +107,36 @@ namespace ImpossibleOdds.Photon.WebRpc
 		public void Dispose()
 		{
 			photonClient.RemoveCallbackTarget(this);
+			RemoveTimeoutRunnable();
+		}
+
+		/// <summary>
+		/// Fails the calls that have been pending for longer than the timeout. Called every frame while a timeout is set.
+		/// </summary>
+		protected virtual void ExpireTimedOutCalls()
+		{
+			if (timeout <= TimeSpan.Zero)
+			{
+				return;
+			}
+
+			foreach (WebRpcMessageHandle handle in GetPendingRequestsOlderThan(timeout))
+			{
+				RemovePendingRequest(handle);
+				handle.MarkTimedOut();
+				HandleFailed(handle);
+			}
+		}
+
+		private void RemoveTimeoutRunnable()
+		{
+			// The runner may already be destroyed, e.g. when the application quits.
+			if (timeoutRunner != null)
+			{
+				timeoutRunner.RemoveUpdate(timeoutRunnable);
+			}
+
+			timeoutRunner = null;
 		}
 
 		/// <inheritdoc />
@@ -77,19 +150,22 @@ namespace ImpossibleOdds.Photon.WebRpc
 			}
 
 			// If the request is already pending, just return the existing handle.
-			if (IsPending(request))
+			if (TryGetMessageHandle(request, out WebRpcMessageHandle pendingHandle))
 			{
-				return GetMessageHandle(request);
+				return pendingHandle;
 			}
+
+			// Fail before anything is sent, rather than when the response arrives.
+			ValidateRequest(request);
 
 			return CustomOpWebRPC(request, messageConfigurator.GenerateRequestUri(request), messageConfigurator.GenerateRequestBody(request));
 		}
 
 		/// <inheritdoc />
-		public override void StopAll()
+		protected override void HandleStopped(WebRpcMessageHandle handle)
 		{
-			base.StopAll();
-			pendingCalls.Clear();
+			handle.ThrowIfNull(nameof(handle));
+			handle.MarkStopped();
 		}
 
 		/// <inheritdoc />
@@ -106,9 +182,8 @@ namespace ImpossibleOdds.Photon.WebRpc
 		{
 			request.ThrowIfNull(nameof(request));
 
-			if (IsPending(request))
+			if (TryGetMessageHandle(request, out WebRpcMessageHandle handle))
 			{
-				WebRpcMessageHandle handle = GetMessageHandle(request);
 				pendingCalls.TryRemove(handle.RequestId, out _);
 			}
 
@@ -157,7 +232,7 @@ namespace ImpossibleOdds.Photon.WebRpc
 			}
 			else
 			{
-				throw new WebRpcException("Failed to send request of type {0} to {1}.", request.GetType().Name, request.UriPath);
+				throw new WebRpcException($"Failed to send request of type {request.GetType().Name} to {request.UriPath}.");
 			}
 		}
 
@@ -167,13 +242,16 @@ namespace ImpossibleOdds.Photon.WebRpc
 			switch (rawResponse.ReturnCode)
 			{
 				case -2:
-					Log.Error("A WebRPC call failed. Is the Photon application configured correctly?\n{0}", rawResponse.DebugMessage);
+					Log.Error($"A WebRPC call failed. Is the Photon application configured correctly?\n{rawResponse.DebugMessage}");
+					onWebRpcError.InvokeIfNotNull(rawResponse);
 					return;
 				case 32745:
-					Log.Error("A WebRPC call failed. Too many requests/second are being sent out.\n{0}", rawResponse.DebugMessage);
+					Log.Error($"A WebRPC call failed. Too many requests/second are being sent out.\n{rawResponse.DebugMessage}");
+					onWebRpcError.InvokeIfNotNull(rawResponse);
 					return;
 				case 32744:
-					Log.Error("A WebRPC call failed. Something went wrong on the web service.\n{0}", rawResponse.DebugMessage);
+					Log.Error($"A WebRPC call failed. Something went wrong on the web service.\n{rawResponse.DebugMessage}");
+					onWebRpcError.InvokeIfNotNull(rawResponse);
 					return;
 			}
 
@@ -186,12 +264,11 @@ namespace ImpossibleOdds.Photon.WebRpc
 			}
 
 			object responseId = messageConfigurator.GetResponseId(webRpcResponse.Parameters);
-			if ((responseId == null) || !pendingCalls.ContainsKey(responseId))
+			if ((responseId == null) || !pendingCalls.TryGetValue(responseId, out WebRpcMessageHandle handle))
 			{
 				return;
 			}
 
-			WebRpcMessageHandle handle = pendingCalls[responseId];
 			RemovePendingRequest(handle);
 
 			IWebRpcResponse response = InstantiateResponse(handle);
@@ -205,6 +282,24 @@ namespace ImpossibleOdds.Photon.WebRpc
 			else
 			{
 				HandleFailed(handle);
+			}
+		}
+
+		/// <summary>
+		/// Checks for timed out calls every frame. Kept separate, so that the messenger doesn't expose a public Update method.
+		/// </summary>
+		private sealed class TimeoutRunnable : IRunnable
+		{
+			private readonly WebRpcMessenger messenger;
+
+			public TimeoutRunnable(WebRpcMessenger messenger)
+			{
+				this.messenger = messenger;
+			}
+
+			public void Update()
+			{
+				messenger.ExpireTimedOutCalls();
 			}
 		}
 
@@ -291,7 +386,7 @@ namespace ImpossibleOdds.Photon.WebRpc
 				}
 
 				// Append parameters, if any.
-				IDictionary urlParams = Serializer.Serialize<IDictionary>(request, urlDefinition);
+				IDictionary urlParams = Serializer.Serialize<IDictionary>(request, new SerializationContext(urlDefinition));
 				if (urlParams != null)
 				{
 					requestUri = UrlUtilities.BuildUrlQuery(requestUri, urlParams);
@@ -306,7 +401,7 @@ namespace ImpossibleOdds.Photon.WebRpc
 				request.ThrowIfNull(nameof(request));
 
 				// Generate the WebRPC parameters, and if none were generated, create one.
-				IDictionary webRpcParams = Serializer.Serialize<IDictionary>(request, bodyDefinition) ?? new Dictionary<string, object>(1); // At least one, because the request ID will be appended still.
+				IDictionary webRpcParams = Serializer.Serialize<IDictionary>(request, new SerializationContext(bodyDefinition)) ?? new Dictionary<string, object>(1); // At least one, because the request ID will be appended still.
 
 				return webRpcParams;
 			}
@@ -333,7 +428,7 @@ namespace ImpossibleOdds.Photon.WebRpc
 			{
 				response.ThrowIfNull(nameof(response));
 				responseData.ThrowIfNull(nameof(responseData));
-				Serializer.Deserialize(response, responseData, bodyDefinition);
+				Serializer.Deserialize(response, responseData, new SerializationContext(bodyDefinition));
 			}
 
 			/// <summary>

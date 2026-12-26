@@ -1,10 +1,9 @@
 ﻿using System;
 using System.Reflection;
-using ImpossibleOdds.ReflectionCaching;
 
 namespace ImpossibleOdds.Serialization.Caching
 {
-	public class SerializableField : ISerializableField
+	public sealed class SerializableField : ISerializableMember
 	{
 		public SerializableField(FieldInfo field, Attribute serializationAttribute)
 		{
@@ -15,20 +14,19 @@ namespace ImpossibleOdds.Serialization.Caching
 			Attribute = serializationAttribute;
 		}
 
-		/// <inheritdoc />
+		/// <summary>
+		/// The field this member pertains to.
+		/// </summary>
 		public FieldInfo Field { get; }
 
 		/// <inheritdoc />
-		public Type MemberType => Field.FieldType;
+		public MemberInfo Member => Field;
 
 		/// <inheritdoc />
 		public Attribute Attribute { get; }
 
 		/// <inheritdoc />
-		public Type AttributeType => Attribute.GetType();
-
-		/// <inheritdoc />
-		MemberInfo IMemberAttributePair.Member => Field;
+		public Type MemberType => Field.FieldType;
 
 		/// <inheritdoc />
 		public object GetValue(object source)

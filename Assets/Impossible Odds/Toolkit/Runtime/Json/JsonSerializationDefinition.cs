@@ -17,12 +17,13 @@ namespace ImpossibleOdds.Json
 		private readonly ISerializationProcessor[] serializationProcessors;
 		private readonly IDeserializationProcessor[] deserializationProcessors;
 		private readonly ParallelProcessingFeature parallelProcessingFeature;
+		private readonly LookupTypeResolutionFeature typeResolutionFeature;
 
 		/// <inheritdoc />
-		public IEnumerable<ISerializationProcessor> SerializationProcessors => serializationProcessors;
+		public IReadOnlyList<ISerializationProcessor> SerializationProcessors => serializationProcessors;
 
 		/// <inheritdoc />
-		public IEnumerable<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
+		public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
 
 		/// <inheritdoc />
 		public HashSet<Type> SupportedTypes { get; }
@@ -39,6 +40,21 @@ namespace ImpossibleOdds.Json
 			set => parallelProcessingFeature.Enabled = value;
 		}
 
+		/// <summary>
+		/// The key under which type information is saved in JSON objects, <c>jsi:type</c> by default.
+		/// A <c>KeyOverride</c> set on a <see cref="JsonTypeAttribute"/> takes precedence over this key.
+		/// Changing the key while data is being (de)serialized with this definition can have unexpected results.
+		/// </summary>
+		public string TypeResolutionKey
+		{
+			get => (string)typeResolutionFeature.TypeResolutionKey;
+			set
+			{
+				value.ThrowIfNullOrEmpty(nameof(value));
+				typeResolutionFeature.TypeResolutionKey = value;
+			}
+		}
+
 		public JsonSerializationDefinition()
 		: this(false)
 		{ }
@@ -50,6 +66,8 @@ namespace ImpossibleOdds.Json
 				Enabled = enableParallelProcessing
 			};
 
+			typeResolutionFeature = new LookupTypeResolutionFeature<JsonTypeAttribute>(JsonDefaultTypeKey);
+
 			ILookupSerializationConfiguration lookupConfiguration = new JsonLookupConfiguration();
 			ISequenceSerializationConfiguration sequenceConfiguration = new JsonSequenceConfiguration();
 			ICallbackFeature callbackFeature = new CallBackFeature<OnJsonSerializingAttribute, OnJsonSerializedAttribute, OnJsonDeserializingAttribute, OnJsonDeserializedAttribute>();
@@ -60,12 +78,18 @@ namespace ImpossibleOdds.Json
 #else
 			PrimitiveProcessingMethod.Lookup;
 #endif
+			// All numeric primitive types are written as JSON numbers directly, so that none of them has to be converted to a type that can't hold its range.
 			SupportedTypes = new HashSet<Type>()
 			{
+				typeof(sbyte),
 				typeof(byte),
 				typeof(short),
+				typeof(ushort),
 				typeof(int),
+				typeof(uint),
 				typeof(long),
+				typeof(ulong),
+				typeof(float),
 				typeof(double),
 				typeof(bool),
 				typeof(string),
@@ -74,51 +98,51 @@ namespace ImpossibleOdds.Json
 
 			List<IProcessor> processors = new List<IProcessor>()
 			{
-				new NullValueProcessor(this),
-				new ExactMatchProcessor(this),
-				new EnumProcessor(this)
+				new NullValueProcessor(),
+				new ExactMatchProcessor(),
+				new EnumProcessor()
 				{
 					AliasFeature = new EnumAliasFeature<JsonEnumStringAttribute, JsonEnumAliasAttribute>()
 				} ,
-				new PrimitiveTypeProcessor(this),
-				new DecimalProcessor(this),
-				new DateTimeProcessor(this),
-				new VersionProcessor(this),
-				new GuidProcessor(this),
-				new StringProcessor(this),
-				new Vector2Processor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new Vector2IntProcessor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new Vector3Processor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new Vector3IntProcessor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new Vector4Processor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new QuaternionProcessor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new ColorProcessor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new Color32Processor(this, sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
-				new LookupProcessor(this, lookupConfiguration)
+				new PrimitiveTypeProcessor(),
+				new DecimalProcessor(),
+				new DateTimeProcessor(),
+				new VersionProcessor(),
+				new GuidProcessor(),
+				new StringProcessor(),
+				new Vector2Processor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new Vector2IntProcessor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new Vector3Processor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new Vector3IntProcessor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new Vector4Processor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new QuaternionProcessor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new ColorProcessor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new Color32Processor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
+				new LookupProcessor(lookupConfiguration)
 				{
 					ParallelProcessingFeature = parallelProcessingFeature
 				},
-				new SequenceProcessor(this, sequenceConfiguration)
+				new SequenceProcessor(sequenceConfiguration)
 				{
 					ParallelProcessingFeature = parallelProcessingFeature
 				},
-				new CustomObjectSequenceProcessor(this, sequenceConfiguration)
+				new CustomObjectSequenceProcessor(sequenceConfiguration)
 				{
 					TypeResolutionFeature = new SequenceTypeResolutionFeature<JsonTypeIndexAttribute>(0),
 					CallbackFeature = callbackFeature,
 					ParallelProcessingFeature = parallelProcessingFeature,
 				},
-				new CustomObjectLookupProcessor(this, lookupConfiguration)
+				new CustomObjectLookupProcessor(lookupConfiguration)
 				{
-					TypeResolutionFeature = new LookupTypeResolutionFeature<JsonTypeAttribute>(JsonDefaultTypeKey),
+					TypeResolutionFeature = typeResolutionFeature,
 					RequiredValueFeature = new RequiredValueFeature<JsonRequiredAttribute>(),
 					CallbackFeature = callbackFeature,
 					ParallelProcessingFeature = parallelProcessingFeature,
 				},
 			};
 
-			serializationProcessors = processors.Where(p => p is ISerializationProcessor).Cast<ISerializationProcessor>().ToArray();
-			deserializationProcessors = processors.Where(p => p is IDeserializationProcessor).Cast<IDeserializationProcessor>().ToArray();
+			serializationProcessors = processors.OfType<ISerializationProcessor>().ToArray();
+			deserializationProcessors = processors.OfType<IDeserializationProcessor>().ToArray();
 		}
 
 		/// <summary>

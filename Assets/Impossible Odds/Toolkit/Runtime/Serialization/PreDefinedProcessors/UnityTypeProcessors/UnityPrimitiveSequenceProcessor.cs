@@ -5,8 +5,6 @@ namespace ImpossibleOdds.Serialization.Processors
 {
 	public abstract class UnityPrimitiveSequenceProcessor<T> : ISerializationProcessor, IDeserializationProcessor
 	{
-		public ISerializationDefinition Definition { get; }
-
 		public ISequenceSerializationConfiguration Configuration { get; }
 		
 		/// <summary>
@@ -14,38 +12,55 @@ namespace ImpossibleOdds.Serialization.Processors
 		/// </summary>
 		public abstract int Size { get; }
 
-		protected UnityPrimitiveSequenceProcessor(ISerializationDefinition definition, ISequenceSerializationConfiguration configuration)
+		protected UnityPrimitiveSequenceProcessor(ISequenceSerializationConfiguration configuration)
 		{
-			definition.ThrowIfNull(nameof(definition));
 			configuration.ThrowIfNull(nameof(configuration));
-			Definition = definition;
 			Configuration = configuration;
 		}
 
 		/// <inheritdoc />
-		public virtual object Serialize(object objectToSerialize)
+		public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
 		{
-			this.ThrowIfCantSerialize(objectToSerialize);
-			return Serialize((T)objectToSerialize);
+			if (!CanSerialize(objectToSerialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Serialize((T)objectToSerialize, context);
+			return true;
 		}
 
 		/// <inheritdoc />
-		public virtual object Deserialize(Type targetType, object dataToDeserialize)
+		public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
 		{
-			this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
-			return Deserialize(dataToDeserialize as IList);
+			if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Deserialize(dataToDeserialize as IList);
+			return true;
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanSerialize(object objectToSerialize)
+		/// <summary>
+		/// Does this processor accept the object to serialize?
+		/// </summary>
+		public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
 		{
+			definition.ThrowIfNull(nameof(definition));
+
 			return objectToSerialize is T;
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+		/// <summary>
+		/// Does this processor accept the data to deserialize to the target type?
+		/// </summary>
+		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
 		{
 			targetType.ThrowIfNull(nameof(targetType));
+			definition.ThrowIfNull(nameof(definition));
 
 			return
 				(typeof(T) == targetType) && // Don't use AssignableFrom here, as it may trigger implicit conversions for certain types, e.g. Vector2 -> Vector3, ect.
@@ -53,7 +68,7 @@ namespace ImpossibleOdds.Serialization.Processors
 				(listToDeserialize.Count == Size);
 		}
 
-		protected abstract IList Serialize(T value);
+		protected abstract IList Serialize(T value, in SerializationContext context);
 		protected abstract T Deserialize(IList sequenceData);
 	}
 }

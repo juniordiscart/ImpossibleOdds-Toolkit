@@ -20,10 +20,10 @@ namespace ImpossibleOdds.Xml
 		private readonly ParallelProcessingFeature parallelProcessingFeature;
 
 		/// <inheritdoc />
-		public IEnumerable<ISerializationProcessor> SerializationProcessors => serializationProcessors;
+		public IReadOnlyList<ISerializationProcessor> SerializationProcessors => serializationProcessors;
 
 		/// <inheritdoc />
-		public IEnumerable<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
+		public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
 
 		/// <inheritdoc />
 		public IFormatProvider FormatProvider { get; set; } = CultureInfo.InvariantCulture;
@@ -36,6 +36,11 @@ namespace ImpossibleOdds.Xml
 
 		/// <inheritdoc />
 		public ISerializationDefinition CDataSerializationDefinition { get; set; }
+
+		/// <summary>
+		/// The feature that resolves and inserts type information for custom objects.
+		/// </summary>
+		public IXmlTypeResolutionFeature TypeResolutionFeature { get; }
 
 		public bool ParallelProcessingEnabled
 		{
@@ -53,6 +58,8 @@ namespace ImpossibleOdds.Xml
 			{
 				Enabled = enableParallelProcessing
 			};
+
+			TypeResolutionFeature = new XmlTypeResolutionFeature();
 
 			XmlPrimitiveProcessingMethod defaultProcessingMethod =
 #if IMPOSSIBLE_ODDS_XML_UNITY_TYPES_AS_ATTRIBUTES
@@ -76,35 +83,35 @@ namespace ImpossibleOdds.Xml
 
 			List<IProcessor> processors = new List<IProcessor>()
 			{
-				new NullValueProcessor(this),
-				new ExactMatchProcessor(this),
-				new XmlEnumProcessor(this)
+				new NullValueProcessor(),
+				new ExactMatchProcessor(),
+				new XmlEnumProcessor()
 				{
 					AliasFeature = new EnumAliasFeature<XmlEnumStringAttribute, XmlEnumAliasAttribute>()
 				},
-				new PrimitiveTypeProcessor(this),
-				new DecimalProcessor(this),
-				new DateTimeProcessor(this),
-				new VersionProcessor(this),
-				new GuidProcessor(this),
-				new StringProcessor(this),
-				new XmlVector2Processor(this, defaultProcessingMethod),
-				new XmlVector2IntProcessor(this, defaultProcessingMethod),
-				new XmlVector3Processor(this, defaultProcessingMethod),
-				new XmlVector3IntProcessor(this, defaultProcessingMethod),
-				new XmlVector4Processor(this, defaultProcessingMethod),
-				new XmlQuaternionProcessor(this, defaultProcessingMethod),
-				new XmlColorProcessor(this, defaultProcessingMethod),
-				new XmlColor32Processor(this, defaultProcessingMethod),
-				new XmlLookupProcessor(this)
+				new PrimitiveTypeProcessor(),
+				new DecimalProcessor(),
+				new DateTimeProcessor(),
+				new VersionProcessor(),
+				new GuidProcessor(),
+				new StringProcessor(),
+				new XmlVector2Processor(defaultProcessingMethod),
+				new XmlVector2IntProcessor(defaultProcessingMethod),
+				new XmlVector3Processor(defaultProcessingMethod),
+				new XmlVector3IntProcessor(defaultProcessingMethod),
+				new XmlVector4Processor(defaultProcessingMethod),
+				new XmlQuaternionProcessor(defaultProcessingMethod),
+				new XmlColorProcessor(defaultProcessingMethod),
+				new XmlColor32Processor(defaultProcessingMethod),
+				new XmlLookupProcessor()
 				{
 					ParallelProcessingFeature = parallelProcessingFeature
 				},
-				new XmlSequenceProcessor(this)
+				new XmlSequenceProcessor()
 				{
 					ParallelProcessingFeature = parallelProcessingFeature
 				},
-				new XmlCustomObjectProcessor(this, new XmlTypeResolutionFeature())
+				new XmlCustomObjectProcessor(TypeResolutionFeature)
 				{
 					CallbackFeature = new CallBackFeature<OnXmlSerializingAttribute, OnXmlSerializedAttribute, OnXmlDeserializingAttribute, OnXmlDeserializedAttribute>(),
 					RequiredValueFeature = new RequiredValueFeature<XmlRequiredAttribute>(),

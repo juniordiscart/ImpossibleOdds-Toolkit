@@ -7,35 +7,53 @@ namespace ImpossibleOdds.Serialization.Processors
     /// </summary>
     public class DecimalProcessor : ISerializationProcessor, IDeserializationProcessor
     {
-        public ISerializationDefinition Definition { get; }
-
-        public DecimalProcessor(ISerializationDefinition definition)
+        /// <inheritdoc />
+        public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
         {
-            definition.ThrowIfNull(nameof(definition));
-            Definition = definition;
+            if (!CanSerialize(objectToSerialize, context.Definition))
+            {
+                result = null;
+                return false;
+            }
+
+            result = Serialize(objectToSerialize, context);
+            return true;
         }
 
-        /// <inheritdoc />
-        public virtual object Serialize(object objectToSerialize)
+        /// <summary>
+        /// Serialize the object, which this processor accepts.
+        /// </summary>
+        protected virtual object Serialize(object objectToSerialize, in SerializationContext context)
         {
-            this.ThrowIfCantSerialize(objectToSerialize);
-
             // If the serialization definition supports the decimal-type, then just return already.
             // Otherwise, try to convert it to a string value.
-            if (Definition.SupportedTypes.Contains(typeof(decimal)))
+            if (context.Definition.SupportedTypes.Contains(typeof(decimal)))
             {
                 return objectToSerialize;
             }
 
             decimal value = (decimal)objectToSerialize;
-            return value.ToString(Definition.FormatProvider);
+            return value.ToString(context.Definition.FormatProvider);
         }
 
         /// <inheritdoc />
-        public virtual object Deserialize(Type targetType, object dataToDeserialize)
+        public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
         {
-            this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
+            if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
+            {
+                result = null;
+                return false;
+            }
 
+            result = Deserialize(targetType, dataToDeserialize, context);
+            return true;
+        }
+
+        /// <summary>
+        /// Deserialize the data to a new instance of the target type, which this processor accepts.
+        /// </summary>
+        protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
+        {
             switch (dataToDeserialize)
             {
                 case decimal _:
@@ -52,7 +70,7 @@ namespace ImpossibleOdds.Serialization.Processors
                 case IConvertible convertible:
                     try
                     {
-                        return convertible.ToDecimal(Definition.FormatProvider);
+                        return convertible.ToDecimal(context.Definition.FormatProvider);
                     }
                     catch (Exception e)
                     {
@@ -63,18 +81,25 @@ namespace ImpossibleOdds.Serialization.Processors
             }
         }
 
-        /// <inheritdoc />
-        public virtual bool CanSerialize(object objectToSerialize)
+        /// <summary>
+        /// Does this processor accept the object to serialize?
+        /// </summary>
+        public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
         {
+            definition.ThrowIfNull(nameof(definition));
+
             return
                 (objectToSerialize is decimal) &&
-                (Definition.SupportedTypes.Contains(typeof(decimal)) || Definition.SupportedTypes.Contains(typeof(string)));
+                (definition.SupportedTypes.Contains(typeof(decimal)) || definition.SupportedTypes.Contains(typeof(string)));
         }
 
-        /// <inheritdoc />
-        public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+        /// <summary>
+        /// Does this processor accept the data to deserialize to the target type?
+        /// </summary>
+        public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
         {
             targetType.ThrowIfNull(nameof(targetType));
+            definition.ThrowIfNull(nameof(definition));
 
             return
                 (dataToDeserialize != null) &&

@@ -1,29 +1,22 @@
-﻿using System;
-using System.Reflection;
+﻿using System.Reflection;
 
 namespace ImpossibleOdds.Serialization.Caching
 {
-	public class RequiredSerializableMember : IRequiredSerializableMember
+	public sealed class RequiredSerializableMember : IRequiredSerializableMember
 	{
-		public RequiredSerializableMember(MemberInfo member, Attribute requiredAttribute)
+		public RequiredSerializableMember(MemberInfo member, IRequiredParameter requiredAttribute)
 		{
 			member.ThrowIfNull(nameof(member));
 			requiredAttribute.ThrowIfNull(nameof(requiredAttribute));
 
 			Member = member;
-			Attribute = requiredAttribute;
+			RequiredParameterAttribute = requiredAttribute;
 		}
 
 		/// <inheritdoc />
 		public MemberInfo Member { get; }
 
 		/// <inheritdoc />
-		public Attribute Attribute { get; }
-
-		/// <inheritdoc />
-		public Type AttributeType => Attribute.GetType();
-
-		/// <inheritdoc />
-		public IRequiredParameter RequiredParameterAttribute => Attribute as IRequiredParameter;
+		public IRequiredParameter RequiredParameterAttribute { get; }
 	}
 }

@@ -69,35 +69,35 @@
 		[OnXmlSerializing]
 		private void OnSerializing()
 		{
-			SerializationLog.AppendLine(string.Format("Serializing production of type {0} with name {1}.", this.GetType().Name, Name));
+			SerializationLog.AppendLine($"Serializing production of type {this.GetType().Name} with name {Name}.");
 			rawPosterData = (poster != null) ? poster.EncodeToPNG() : null;
 		}
 
 		[OnXmlSerialized]
 		private void OnSerialized()
 		{
-			SerializationLog.AppendLine(string.Format("Serialized production of type {0} with name {1}.", this.GetType().Name, Name));
+			SerializationLog.AppendLine($"Serialized production of type {this.GetType().Name} with name {Name}.");
 			rawPosterData = null;   // Clear the data again after seriaization.
 		}
 
 		[OnXmlDeserializing]
 		private void OnDeserializing()
 		{
-			SerializationLog.AppendLine(string.Format("Deserializing production of type {0}. No name is available yet.", this.GetType().Name));
+			SerializationLog.AppendLine($"Deserializing production of type {this.GetType().Name}. No name is available yet.");
 			rawPosterData = null;   // Clear the data before deserialization.
 		}
 
 		[OnXmlDeserialized]
 		private void OnDeserialized()
 		{
-			SerializationLog.AppendLine(string.Format("Deserialized production of type {0} with name {1}.", this.GetType().Name, Name));
+			SerializationLog.AppendLine($"Deserialized production of type {this.GetType().Name} with name {Name}.");
 
 			if ((rawPosterData != null) && (rawPosterData.Length > 0))
 			{
 				poster = new Texture2D(2, 2);
 				poster.LoadImage(rawPosterData);
 				rawPosterData = null;  // Clear the data as we don't need it anymore now.
-				SerializationLog.AppendLine(string.Format("Production {0} has a poster of size {1}x{2}.", Name, poster.width, poster.height));
+				SerializationLog.AppendLine($"Production {Name} has a poster of size {poster.width}x{poster.height}.");
 			}
 		}
 	}

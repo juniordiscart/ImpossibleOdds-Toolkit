@@ -2,12 +2,13 @@
 
 XML is a structured data format that is commonly used in a wide area of applications and is able to describe complex objects in a human readable way. The C# language already provides support for XML out of the box by just including the `System.Xml` namespace in your script. One big downside of this built-in tool is that only public fields and properties can be processed, or you need to start fiddling with the `DataContractSerializer` which applies namespace values overzealously and is not very intuitive to use.
 
-This toolkit's aim on XML is to provide an easy to use tool with a great degree of control without having to write custom functions per class get the desired behaviour:
+This toolkit's aim on XML is to provide an easy to use tool with a great degree of control without having to write custom functions per class to get the desired behaviour:
 
 * Define whether members are serialized as child elements or attributes.
 * Support for CDATA sections.
 * Save type information and keep the inheritance chain intact.
 * Serialization callbacks when your objects are about to be processed.
+* Asynchronous (de)serialization that can be cancelled, and optional parallel processing of large data sets.
 
 The XML functionality described here is all available in the `ImpossibleOdds.Xml` namespace. Include this in your script to get started!
 
@@ -38,13 +39,13 @@ A serialized result of an `Actor` object could look something like this:
 ```xml
 <Actor Name="Bob Odenkirk">
   <Biography>Robert John Odenkirk was born in Berwyn...</Biography>
-  <DateOfBirth>1962-10-22</DateOfBirth>
+  <DateOfBirth>1962-10-22T00:00:00.0000000</DateOfBirth>
 </Actor>
 ```
 
 **Note**: XML attributes can only represent a singular, non-complex value. Keep this in mind when placing it above a member!
 
-When your object would function as the root of the XML document, you can provide the `XmlObject` attribute with an optional `RootName` value. If no root name is specified, then the name of the type is used.
+When your object would function as the root of the XML document, you can provide the `XmlObject` attribute with an optional `RootName` value. If no root name is specified, then the name of the type is used. The object you serialize must always be decorated with the `XmlObject` attribute, or the XML processor will throw an `XmlException`.
 
 ```cs
 [XmlObject(RootName = "IMDB")]
@@ -57,15 +58,17 @@ public class MovieDatabase
 The XML document's root would look like this:
 
 ```xml
-<?xml version="1.0" encoding="UTF-16" standalone="yes" ?>
-<IMDB>
+<?xml version="1.0" encoding="utf-8"?>
+<IMDB xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   Inside elements omitted...
 </IMDB>
 ```
 
+The `xsi` namespace is always declared on the root element. It is used for storing type information and marking `null` values, as described further below.
+
 ### Arrays and lists
 
-When your object contains a list or array with data that needs to be included in the XML document, you can use the `XmlListElement` attribute on that member. It allows you to define a custom name for the elements in the list using the optional `EntryName` property. When left open, the default name `Entry` will be used.
+When your object contains a list or array with data that needs to be included in the XML document, you can use the `XmlListElement` attribute on that member. It allows you to define a custom name for the elements in the list using the optional `EntryName` property. When left open, the default name `Entry` will be used. The member must be of a type that implements the `IList` interface, e.g. an array or a `List<T>`.
 
 ```cs
 [XmlObject(RootName = "IMDB")]
@@ -73,29 +76,69 @@ public class MovieDatabase
 {
 	[XmlListElement("Actors", EntryName = "Actor")]
 	private List<Actor> actors = new List<Actor>();
+}
 ```
 
 An example output of such an object could be:
 
 ```xml
-<?xml version="1.0" encoding="UTF-16" standalone="yes" ?>
-<IMDB>
+<?xml version="1.0" encoding="utf-8"?>
+<IMDB xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <Actors>
     <Actor Name="Bob Odenkirk">
       <Biography>Robert John Odenkirk was born in Berwyn...</Biography>
-      <DateOfBirth>1962-10-22</DateOfBirth>
+      <DateOfBirth>1962-10-22T00:00:00.0000000</DateOfBirth>
     </Actor>
     <Actor Name="Christian Bale">
       <Biography>Christian Charles Philip Bale was born in Pembrokeshire...</Biography>
-      <DateOfBirth>1974-01-30</DateOfBirth>
+      <DateOfBirth>1974-01-30T00:00:00.0000000</DateOfBirth>
     </Actor>
   </Actors>
 </IMDB>
 ```
 
+When reading the list back in, child elements that aren't named after the `EntryName` are skipped.
+
+### Dictionaries
+
+Dictionaries can be placed on a member with the `XmlElement` attribute. Each entry of the dictionary is saved as a child element, where the key is used as the name of the element:
+
+```cs
+[XmlObject]
+public class Series : Production
+{
+	[XmlElement("Awards")]
+	private Dictionary<string, int> awards = new Dictionary<string, int>();
+}
+```
+
+```xml
+<Awards>
+  <Emmys>16</Emmys>
+  <Golden_x0020_Globes>2</Golden_x0020_Globes>
+</Awards>
+```
+
+Since element names are restricted in what characters they can contain, keys that aren't valid XML names, e.g. ones containing spaces or starting with a digit, are encoded using `XmlConvert.EncodeLocalName` and decoded again when deserializing. In the example above, the key `Golden Globes` is saved as `Golden_x0020_Globes`, and the numeric key `1` would be saved as `_x0031_`. Keys that are valid names already are kept as they are. Any non-empty key is supported this way, but a key that is empty once serialized will throw an `XmlException`.
+
+### Null values
+
+To tell a `null` value apart from an empty one, e.g. an empty string or list, `null` values are written as an element marked with the `xsi:nil` attribute:
+
+```xml
+<Actor Name="Bob Odenkirk">
+  <Biography xsi:nil="true" />
+  <DateOfBirth>1962-10-22T00:00:00.0000000</DateOfBirth>
+</Actor>
+```
+
+This applies to members with the `XmlElement` attribute, to entries of lists, and to values of dictionaries. Such elements are deserialized back to `null`, whereas empty elements that aren't marked will produce empty values. Nullable value types, e.g. `int?`, are supported as well.
+
+Members with the `XmlAttribute` or `XmlListElement` attribute are left out of the document entirely when their value is `null`.
+
 ### CDATA
 
-One of the more unique features of XML is the ability to embed pieces of arbitrary data, that is to say, it's contents are not altered/processed by the internal XML parser. This allows, for example, adding the binary data of an image to be inserted right in between the other, structured data. In the XML document, this is stored in a CDATA section, and it is also supported by this XML tool! Simply place the `XmlCData` attribute above a member of your object, and its binary representation will be included!
+One of the more unique features of XML is the ability to embed pieces of arbitrary data, that is to say, its contents are not altered/processed by the internal XML parser. This allows, for example, adding the binary data of an image to be inserted right in between the other, structured data. In the XML document, this is stored in a CDATA section, and it is also supported by this XML tool! Simply place the `XmlCData` attribute above a member of your object, and its binary representation will be included!
 
 ```cs
 [XmlObject]
@@ -115,19 +158,20 @@ public class Actor
 ```xml
 <Actor Name="Bob Odenkirk">
   <Biography>Robert John Odenkirk was born in Berwyn...</Biography>
-  <DateOfBirth>1962-10-22</DateOfBirth>
+  <DateOfBirth>1962-10-22T00:00:00.0000000</DateOfBirth>
   <ProfileCapture><![CDATA[AABJkiRJkiRlKUUp/////wAASZIkSZIkZSlFKf////]]></ProfileCapture>
 </Actor>
 ```
 
-However, it is important to know what the gotcha's are for using this:
+However, it is important to know what the gotchas are for using this:
 
-* When not already a set of bytes, it will use a `BinaryFormatter` to process the data to `byte[]`. This implies that the data being sent through here adheres to the requirements of the `BinaryFormatter` class. Check out [this link][BinaryFormatterInfo] for more information.
-* As a final step, the XML processor will always try to convert the result to a Base64 encoded string value, since the CDATA section in the XML document expects a string value.
+* A `string` value is placed in the CDATA section as is.
+* A `byte[]` value is converted to a Base64 encoded string, since the CDATA section in the XML document expects a string value.
+* Any other value is first processed to a `byte[]` using a `BinaryFormatter`, and then converted to a Base64 encoded string. This implies that the data being sent through here adheres to the requirements of the `BinaryFormatter` class. Check out [this link][BinaryFormatterInfo] for more information. The use of the `BinaryFormatter` is discouraged for security reasons, so preferably convert your data to a `byte[]` or `string` yourself, e.g. in a [serialization callback](#callbacks).
 
 ### Type Information
 
-When working with complex structured data, it's important to keep track of which types you're dealing with. Including type information in the document is vital, and also easy. This ensures that, when transforming the XMl document back to data to work with in your project, you'll know you have the properly constructed instance.
+When working with complex structured data, it's important to keep track of which types you're dealing with. Including type information in the document is vital, and also easy. This ensures that, when transforming the XML document back to data to work with in your project, you'll know you have the properly constructed instance.
 
 On your base class or interface, apply one or multiple `XmlType` attributes, and state which types can inherit from it, or implement it.
 
@@ -159,7 +203,7 @@ public class Series : Production
 When adding these to the movie database example from earlier, the output looks something like this:
 
 ```xml
-<?xml version="1.0" encoding="utf-16"?>
+<?xml version="1.0" encoding="utf-8"?>
 <IMDB xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <Productions>
     <Production Name="Better Call Saul" xsi:type="Series" />
@@ -168,9 +212,21 @@ When adding these to the movie database example from earlier, the output looks s
 </IMDB>
 ```
 
+When the base type can't know about its sub-types, e.g. because they are defined in another assembly, the `XmlType` attribute can also be placed on the sub-type itself, referring back to its base type:
+
+```cs
+[XmlObject, XmlType(typeof(Production), Value = "Documentary")]
+public class Documentary : Production
+{
+	// Details omitted...
+}
+```
+
+A sub-type that has no type information of its own is saved with the type information of its closest ancestor that does. For example, a sub-type of `Movie` without an `XmlType` attribute of its own is saved, and restored, as a `Movie`.
+
 Adding type information to the XML document can also be fully customized. The following properties are available to override on the `XmlType` attribute:
 
-* The `Value` property defines a custom value that associates a value with a type. For example, you can fill in a string value to provide an alias for the type, or provide an enum value from which you cna infer the type.
+* The `Value` property defines a custom value that associates a value with a type. For example, you can fill in a string value to provide an alias for the type, or provide an enum value from which you can infer the type. When left empty, the name of the type is used.
 * By default, the type information is set as an attribute of the XML element. However, by setting the `SetAsElement` property to `true`, you can have it be set as a child element instead.
 * The `KeyOverride` property allows you to override the key under which the type data is saved. By default this is put under the default XML `xsi:type` name.
 
@@ -195,12 +251,12 @@ public abstract class Production
 ```
 
 ```xml
-<?xml version="1.0" encoding="utf-16"?>
+<?xml version="1.0" encoding="utf-8"?>
 <IMDB xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <Productions>
     <Production Name="Better Call Saul" xsi:type="Series" />
     <Production Name="The Dark Knight">
-        <ProductionType>MOVIE</ProductionType>
+      <ProductionType>MOVIE</ProductionType>
     </Production>
   </Productions>
 </IMDB>
@@ -268,7 +324,7 @@ public class Actor
 }
 ```
 
-When this data is not present, the serialization system will halt and throw an exception upwards to let you know the data is faulty. By default, this makes the processor check whether an element or attribute is present in the XML data, not whether this value is `null` or not. If the data is also required not to be `null`, then the `NullCheck` property can be enabled.
+When this data is not present, the serialization system will halt and throw an `XmlException` upwards to let you know the data is faulty. By default, this makes the processor check whether an element or attribute is present in the XML data, not whether this value is `null` or not. If the data is also required not to be `null`, e.g. an element marked with `xsi:nil`, then the `NullCheck` property can be enabled.
 
 ```cs
 [XmlObject]
@@ -303,7 +359,9 @@ public class MovieDatabase
 }
 ```
 
-The `XmlProcessor` offers several overloads of the `Serialize` method to write the result more memory efficiently, or to append to an earlier result.
+The `XmlProcessor` offers several overloads of the `Serialize` method to return the result as a string, or to write it more memory efficiently to a `StringBuilder` or `TextWriter`, e.g. to append to an earlier result.
+
+**Note**: the `Serialize(object, XmlOptions, StringBuilder)` and `Serialize(object, XmlOptions, TextWriter)` overloads are obsolete. Use the overloads that take the result store before the options instead.
 
 ### Formatting
 
@@ -322,21 +380,46 @@ public class MovieDatabase
 
 		using (StreamWriter writer = File.CreateText(path))
 		{
-			XmlProcessor.Serialize(movieDB, options, writer);
+			XmlProcessor.Serialize(movieDB, writer, xmlOptions);
 		}
 	}
 }
 ```
 
+By default, the output is compact, i.e. without any indentation or new lines.
+
 #### Advanced
 
 The `XmlOptions` also has a `SerializationDefinition` property to provide a custom XML serialization definition, an object that defines _how_ data should be transformed to/from the XML format. You can set and change several settings to customize the serialization behaviour, such as how several built-in Unity types should be handled (values as child elements or attributes), or update the way CDATA sections should be handled when transforming data to a binary format, etc.
 
+```cs
+XmlSerializationDefinition customDefinition = new XmlSerializationDefinition();
+customDefinition.UpdateUnityPrimitiveRepresentation(XmlPrimitiveProcessingMethod.Attributes);
+
+XmlOptions xmlOptions = new XmlOptions();
+xmlOptions.SerializationDefinition = customDefinition;
+```
+
+Unity types such as `Vector3`, `Quaternion` and `Color` are saved with their components as child elements by default, e.g. `<Position><x>1</x><y>2</y><z>3</z></Position>`, or as attributes, e.g. `<Position x="1" y="2" z="3" />`, when using the `XmlPrimitiveProcessingMethod.Attributes` method shown above. The default for your whole project can be changed in the Impossible Odds project settings window.
+
+The `XmlOptions` also has a `ReaderSettings` property, which takes an `XmlReaderSettings` instance that is used when reading XML data.
+
 Please check out the [Serialization][AdvancedSerialization] documentation for more information about custom serialization definitions.
+
+#### Parallel Processing
+
+Large lists, dictionaries and objects can be (de)serialized in parallel. This is disabled by default and can be enabled on the serialization definition, either through its constructor or its `ParallelProcessingEnabled` property:
+
+```cs
+XmlOptions xmlOptions = new XmlOptions();
+xmlOptions.SerializationDefinition = new XmlSerializationDefinition(true);
+```
+
+Only collections and objects with at least 64 entries or members are processed in parallel, and the order of the entries is always kept. Keep in mind that serialization callbacks may then be invoked on other threads than the main thread, so they shouldn't use the Unity API. Also, allocation-heavy work doesn't always scale well across threads: in the Unity Editor, parallel processing can even be slower than processing sequentially. Measure whether it helps for your data before enabling it.
 
 ## Deserialization
 
-Deserializing an XML document is done at the same place where serialization takes places: the `XmlProcessor`. It has several different overloads for its `Deserialize` method, depending on how much you know beforehand the XML data will contain.
+Deserializing an XML document is done at the same place where serialization takes place: the `XmlProcessor`. It has several different overloads for its `Deserialize` method, depending on how much you know beforehand the XML data will contain.
 
 When you don't know what's in the XML document, you can simply provide the raw string or a text reader to the `Deserialize` method and it will produce an `XDocument` instance. This allows you to inspect, query and search through the data of the document.
 
@@ -346,14 +429,17 @@ public class MovieDatabase
 {
 	public static XDocument Load(string path)
 	{
-		return XmlProcessor.Deserialize(File.OpenText(path));
+		using (StreamReader reader = File.OpenText(path))
+		{
+			return XmlProcessor.Deserialize(reader);
+		}
 	}
 
 	// Other details omitted...
 }
 ```
 
-If you do know what you're deserializing, or figured it out by querying the XML document, you can provide the expected type to the `XmlProcessor` and it will attempt unwrap the XML data to a new instance of that type.
+If you do know what you're deserializing, or figured it out by querying the XML document, you can provide the expected type to the `XmlProcessor` and it will attempt to unwrap the XML data to a new instance of that type.
 
 ```cs
 [XmlObject(RootName = "IMDB")]
@@ -361,16 +447,52 @@ public class MovieDatabase
 {
 	public static MovieDatabase Load(string path)
 	{
-		return XmlProcessor.Deserialize<MovieDatabase>(File.OpenText(path));
+		using (StreamReader reader = File.OpenText(path))
+		{
+			return XmlProcessor.Deserialize<MovieDatabase>(reader);
+		}
 	}
 
 	// Other details omitted...
 }
 ```
 
+When reading from a string or text reader, only the elements and attributes that your types can consume are kept while reading the XML data. Everything else is skipped, which keeps the cost of reading large documents down.
+
+The XML data can also be applied onto an existing instance. Members that are not present in the XML data are left untouched, so they keep their current value, unless they are marked as required.
+
+```cs
+MovieDatabase movieDB = new MovieDatabase();
+XmlProcessor.Deserialize(movieDB, xmlStr);
+```
+
+**Note**: when the XML processor creates a new instance of a class itself, it does so without calling its constructor or running its field initializers. Members that are not present in the XML data will then have their default value, e.g. `null` for a list. Use the `OnXmlDeserialized` callback if such members need a value.
+
+## Asynchronous Processing
+
+Each of the `Serialize` and `Deserialize` methods also has an asynchronous counterpart, `SerializeAsync` and `DeserializeAsync`, which perform the work on a background thread. These accept an optional `CancellationToken` to stop the (de)serialization early. When cancelled, the returned task is cancelled as well, and awaiting it throws an `OperationCanceledException`.
+
+```cs
+[XmlObject(RootName = "IMDB")]
+public class MovieDatabase
+{
+	public static async Task<MovieDatabase> LoadAsync(string path, CancellationToken cancellationToken)
+	{
+		using (StreamReader reader = File.OpenText(path))
+		{
+			return await XmlProcessor.DeserializeAsync<MovieDatabase>(reader, null, cancellationToken);
+		}
+	}
+
+	// Other details omitted...
+}
+```
+
+**Note**: since the work is done on a background thread, your serialization callbacks will be invoked on that thread as well. Don't use the Unity API in them when processing asynchronously.
+
 ## Callbacks
 
-When your data is being processed by the `XmlProcessor` during (de)serialization, objects can request to be notified before/after when they're being handled. This might be helpful when you have some specific data that needs to processed prior ending up in the result. There are four types of callbacks you can request using several attributes:
+When your data is being processed by the `XmlProcessor` during (de)serialization, objects can request to be notified before/after when they're being handled. This might be helpful when you have some specific data that needs to be processed before ending up in the result. There are four types of callbacks you can request using several attributes:
 
 * `OnXmlSerializing` when the object is about to get serialized.
 * `OnXmlSerialized` when the object is done being serialized.
@@ -409,7 +531,18 @@ public class MovieDatabase
 }
 ```
 
-Each of these callbacks may accept a single parameter that is of type `IProcessor` (see the [Advanced Serialization][AdvancedSerialization] topic for more information). It basically functions as a serialization context object that is currently processing your data. In the context of XML, this processor will be of type `XmlCustomObjectProcessor`.
+Each of these callbacks may accept parameters of the following types:
+
+* `XElement`, which is the XML element the object is being serialized into, or deserialized from.
+* `IProcessor` (see the [Advanced Serialization][AdvancedSerialization] topic for more information), which is the processor that is currently processing your data. In the context of XML, this processor will be of type `XmlCustomObjectProcessor`.
+
+```cs
+[OnXmlSerialized]
+private void OnSerialized(XElement element)
+{
+	SerializationLog.AppendLine($"Serialized the movie database into an element with {element.Elements().Count()} child elements.");
+}
+```
 
 ## Example
 
@@ -494,6 +627,8 @@ public class Series : Production
 	private DateTime runningSince = DateTime.MinValue;
 	[XmlElement]
 	private DateTime endedOn = DateTime.MinValue;
+	[XmlElement("Awards")]
+	private Dictionary<string, int> awards = new Dictionary<string, int>();
 }
 ```
 
@@ -501,9 +636,18 @@ public class Series : Production
 [XmlObject(RootName = "IMDB")]
 public class MovieDatabase
 {
+	public static StringBuilder SerializationLog
+	{
+		get;
+		set;
+	} = new StringBuilder();
+
 	public static MovieDatabase Load(string path)
 	{
-		return XmlProcessor.Deserialize<MovieDatabase>(File.OpenText(path));
+		using (StreamReader reader = File.OpenText(path))
+		{
+			return XmlProcessor.Deserialize<MovieDatabase>(reader);
+		}
 	}
 
 	public static void Save(MovieDatabase movieDB, string path)
@@ -513,7 +657,7 @@ public class MovieDatabase
 
 		using (StreamWriter writer = File.CreateText(path))
 		{
-			XmlProcessor.Serialize(movieDB, options, writer);
+			XmlProcessor.Serialize(movieDB, writer, xmlOptions);
 		}
 	}
 

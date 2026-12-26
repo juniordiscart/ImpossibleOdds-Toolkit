@@ -1,23 +1,24 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Collections.Concurrent;
-using System.Linq;
+using System.Collections.Generic;
 using System.Reflection;
 using ImpossibleOdds.ReflectionCaching;
 
 namespace ImpossibleOdds.Serialization.Caching
 {
 	/// <summary>
-	/// An abstract reflection map for serialization purposes.
+	/// Caches the serialization related reflection data of a type. Each result is computed once per attribute type.
 	/// </summary>
-	public class SerializationReflectionMap : ISerializationReflectionMap
+	public sealed class SerializationReflectionMap : ISerializationReflectionMap
 	{
-		private readonly ConcurrentDictionary<Type, Attribute[]> typeDefinedAttributes = new ConcurrentDictionary<Type, Attribute[]>();
+		private const MemberTypes SerializableMemberTypes = MemberTypes.Field | MemberTypes.Property;
+
+		private readonly ConcurrentDictionary<Type, bool> markings = new ConcurrentDictionary<Type, bool>();
 		private readonly ConcurrentDictionary<Type, ITypeResolutionParameter[]> typeResolutionParameters = new ConcurrentDictionary<Type, ITypeResolutionParameter[]>();
 		private readonly ConcurrentDictionary<Type, ISerializableMember[]> serializableMembers = new ConcurrentDictionary<Type, ISerializableMember[]>();
 		private readonly ConcurrentDictionary<Type, ISerializableMember[]> uniqueSerializableMembers = new ConcurrentDictionary<Type, ISerializableMember[]>();
 		private readonly ConcurrentDictionary<Type, ISerializationCallback[]> serializationCallbacks = new ConcurrentDictionary<Type, ISerializationCallback[]>();
-		private readonly ConcurrentDictionary<Type, IRequiredSerializableMember[]> requiredMembers = new ConcurrentDictionary<Type, IRequiredSerializableMember[]>();
+		private readonly ConcurrentDictionary<Type, Dictionary<MemberInfo, IRequiredSerializableMember>> requiredMembers = new ConcurrentDictionary<Type, Dictionary<MemberInfo, IRequiredSerializableMember>>();
 
 		public SerializationReflectionMap(Type type)
 		{
@@ -29,46 +30,71 @@ namespace ImpossibleOdds.Serialization.Caching
 		public Type Type { get; }
 
 		/// <inheritdoc />
+		public bool IsMarkedWith(Type attributeType)
+		{
+			attributeType.ThrowIfNull(nameof(attributeType));
+
+			// Cached, as checking for an attribute allocates on Mono when the type isn't marked with it.
+			if (!markings.TryGetValue(attributeType, out bool result))
+			{
+				result = markings.GetOrAdd(attributeType, Attribute.IsDefined(Type, attributeType, true));
+			}
+
+			return result;
+		}
+
+		/// <inheritdoc />
 		public ITypeResolutionParameter[] GetTypeResolutionParameters(Type attributeType)
 		{
 			attributeType.ThrowIfNull(nameof(attributeType));
-			return FindTypeResolutionParameters(attributeType);
+			if (!typeResolutionParameters.TryGetValue(attributeType, out ITypeResolutionParameter[] result))
+			{
+				result = typeResolutionParameters.GetOrAdd(attributeType, FindTypeResolutionParameters(attributeType));
+			}
+
+			return result;
 		}
 
 		/// <inheritdoc />
 		public ISerializableMember[] GetSerializableMembers(Type attributeType)
 		{
 			attributeType.ThrowIfNull(nameof(attributeType));
-			return FindSerializableMembers(attributeType);
+			if (!serializableMembers.TryGetValue(attributeType, out ISerializableMember[] result))
+			{
+				result = serializableMembers.GetOrAdd(attributeType, FindSerializableMembers(attributeType));
+			}
+
+			return result;
 		}
 
 		/// <inheritdoc />
 		public ISerializableMember[] GetUniqueSerializableMembers(Type attributeType)
 		{
 			attributeType.ThrowIfNull(nameof(attributeType));
-			return FindUniqueSerializableMembers(attributeType);
+			if (!uniqueSerializableMembers.TryGetValue(attributeType, out ISerializableMember[] result))
+			{
+				result = uniqueSerializableMembers.GetOrAdd(attributeType, FindUniqueSerializableMembers(attributeType));
+			}
+
+			return result;
 		}
 
 		/// <inheritdoc />
 		public ISerializationCallback[] GetSerializationCallbackMethods(Type attributeType)
 		{
 			attributeType.ThrowIfNull(nameof(attributeType));
-			return FindSerializationCallbackMethods(attributeType);
-		}
+			if (!serializationCallbacks.TryGetValue(attributeType, out ISerializationCallback[] result))
+			{
+				result = serializationCallbacks.GetOrAdd(attributeType, FindSerializationCallbacks(attributeType));
+			}
 
-		/// <inheritdoc />
-		public IRequiredSerializableMember[] GetRequiredMembers(Type attributeType)
-		{
-			attributeType.ThrowIfNull(nameof(attributeType));
-			return FindRequiredMembers(attributeType);
+			return result;
 		}
 
 		/// <inheritdoc />
 		public bool IsMemberRequired(MemberInfo member, Type attributeType)
 		{
-			member.ThrowIfNull(nameof(member));
-			attributeType.ThrowIfNull(nameof(attributeType));
-			return FindRequiredMembers(attributeType).Any(rm => rm.Member == member);
+			return TryGetRequiredMemberInfo(member, attributeType, out _);
 		}
 
 		/// <inheritdoc />
@@ -77,152 +103,153 @@ namespace ImpossibleOdds.Serialization.Caching
 			member.ThrowIfNull(nameof(member));
 			attributeType.ThrowIfNull(nameof(attributeType));
 
-			foreach (IRequiredSerializableMember rp in FindRequiredMembers(attributeType))
+			if (!requiredMembers.TryGetValue(attributeType, out Dictionary<MemberInfo, IRequiredSerializableMember> result))
 			{
-				if (rp.Member == member)
-				{
-					requiredMemberInfo = rp;
-					return true;
-				}
+				result = requiredMembers.GetOrAdd(attributeType, FindRequiredMembers(attributeType));
 			}
 
-			requiredMemberInfo = null;
-			return false;
-		}
-
-		private ITypeResolutionParameter[] FindTypeResolutionParameters(Type attributeType)
-		{
-			if (typeResolutionParameters.TryGetValue(attributeType, out ITypeResolutionParameter[] result))
-			{
-				return result;
-			}
-			
-			List<ITypeResolutionParameter> validTypeResolutionParameters = new List<ITypeResolutionParameter>();
-			AddValidTypeResolutionParameters(validTypeResolutionParameters, TypeReflectionUtilities.FindAllTypeDefinedAttributes(Type, attributeType, true));
-			AddValidTypeResolutionParameters(validTypeResolutionParameters, TypeReflectionUtilities.FindAllTypeDefinedAttributesInSubTypes(Type, attributeType, true));
-
-			return typeResolutionParameters.GetOrAdd(attributeType, validTypeResolutionParameters.ToArray());
-
-			void AddValidTypeResolutionParameters(List<ITypeResolutionParameter> validParameters, IEnumerable<(Type, Attribute)> attributes)
-			{
-				foreach ((Type, Attribute) typeDefinedAttribute in attributes)
-				{
-					ITypeResolutionParameter typeResolutionParameter = (ITypeResolutionParameter)typeDefinedAttribute.Item2;
-				
-					// If the type is assignable from the type resolution target.
-					if (Type.IsAssignableFrom(typeResolutionParameter.Target) || typeDefinedAttribute.Item1.IsAssignableFrom(typeResolutionParameter.Target))
-					{
-						validParameters.Add(typeResolutionParameter);
-						continue;
-					}
-
-					// If the type resolution  target is assignable from the type.
-					if (typeResolutionParameter.Target.IsAssignableFrom(Type))
-					{
-						validParameters.Add(typeResolutionParameter switch
-						{
-							ILookupTypeResolutionParameter lookupParameter => new InvertedLookupTypeResolutionParameter(typeDefinedAttribute.Item1, lookupParameter),
-							ISequenceTypeResolutionParameter sequenceParameter => new InvertedSequenceTypeResolutionParameter(typeDefinedAttribute.Item1, sequenceParameter),
-							_ => new InvertedTypeResolutionParameter(typeDefinedAttribute.Item1, typeResolutionParameter)
-						});
-						continue;
-					}
-				}
-			}
+			return result.TryGetValue(member, out requiredMemberInfo);
 		}
 
 		private ISerializableMember[] FindSerializableMembers(Type attributeType)
 		{
-			if (serializableMembers.TryGetValue(attributeType, out ISerializableMember[] result))
+			List<ISerializableMember> result = new List<ISerializableMember>();
+			foreach (MemberInfo member in TypeReflectionUtilities.FindAllMembersWithAttribute(Type, attributeType, false, SerializableMemberTypes))
 			{
-				return result;
-			}
-
-			// Go over the fields and properties that have the desired attribute defined.
-			List<ISerializableMember> serializableMembersForAttr = new List<ISerializableMember>();
-			IEnumerable<MemberInfo> membersWithAttr = TypeReflectionUtilities.FindAllMembersWithAttribute(Type, attributeType, false, (MemberTypes.Field | MemberTypes.Property));
-			membersWithAttr = TypeReflectionUtilities.FilterBaseMethods(membersWithAttr);   // This filters out virtual/abstract properties with more concrete implementations.
-
-			foreach (MemberInfo member in membersWithAttr)
-			{
-				switch (member.MemberType)
+				foreach (Attribute attribute in Attribute.GetCustomAttributes(member, attributeType, true))
 				{
-					case MemberTypes.Field:
-						Array.ForEach(
-							Attribute.GetCustomAttributes(member, attributeType, true),
-							(a) => serializableMembersForAttr.Add(new SerializableField(member as FieldInfo, a)));
-						break;
-					case MemberTypes.Property:
-						Array.ForEach(
-							Attribute.GetCustomAttributes(member, attributeType, true),
-							(a) => serializableMembersForAttr.Add(new SerializableProperty(member as PropertyInfo, a)));
-						break;
+					result.Add((member is FieldInfo field) ? new SerializableField(field, attribute) : new SerializableProperty((PropertyInfo)member, attribute));
 				}
 			}
 
-			return serializableMembers.GetOrAdd(attributeType, !serializableMembersForAttr.IsNullOrEmpty() ? serializableMembersForAttr.ToArray() : Array.Empty<ISerializableMember>());
+			return result.ToArray();
 		}
 
 		private ISerializableMember[] FindUniqueSerializableMembers(Type attributeType)
 		{
-			ISerializableMember[] allSerializableMembers = FindSerializableMembers(attributeType);
-			List<ISerializableMember> filteredCache = new List<ISerializableMember>(allSerializableMembers.Length);
+			ISerializableMember[] members = GetSerializableMembers(attributeType);
+			List<ISerializableMember> result = new List<ISerializableMember>(members.Length);
+			Dictionary<object, int> locations = new Dictionary<object, int>(members.Length);
 
-			foreach (ISerializableMember serializableMember in allSerializableMembers)
+			foreach (ISerializableMember member in members)
 			{
-				if (filteredCache.TryFindIndex(cachedMember => SerializationUtilities.IsMatch(cachedMember, serializableMember), out int index))
+				object location = GetSerializationLocation(member);
+				if (location == null)
 				{
-					if (serializableMember.Member.DeclaringType.IsSubclassOf(filteredCache[index].Member.DeclaringType))
+					result.Add(member);
+				}
+				else if (!locations.TryGetValue(location, out int index))
+				{
+					locations.Add(location, result.Count);
+					result.Add(member);
+				}
+				else if (member.Member.DeclaringType.IsSubclassOf(result[index].Member.DeclaringType))
+				{
+					result[index] = member;
+				}
+			}
+
+			return result.ToArray();
+		}
+
+		private ISerializationCallback[] FindSerializationCallbacks(Type attributeType)
+		{
+			List<ISerializationCallback> result = new List<ISerializationCallback>();
+			foreach (MemberInfo method in TypeReflectionUtilities.FindAllMembersWithAttribute(Type, attributeType, false, MemberTypes.Method))
+			{
+				foreach (Attribute attribute in Attribute.GetCustomAttributes(method, attributeType, true))
+				{
+					result.Add(new SerializationCallbackMethod((MethodInfo)method, attribute));
+				}
+			}
+
+			return result.ToArray();
+		}
+
+		private Dictionary<MemberInfo, IRequiredSerializableMember> FindRequiredMembers(Type attributeType)
+		{
+			// The dictionary is only read from once it is cached, which is safe across threads.
+			Dictionary<MemberInfo, IRequiredSerializableMember> result = new Dictionary<MemberInfo, IRequiredSerializableMember>();
+			foreach (MemberInfo member in TypeReflectionUtilities.FindAllMembersWithAttribute(Type, attributeType, false, SerializableMemberTypes))
+			{
+				if (Attribute.GetCustomAttribute(member, attributeType, true) is IRequiredParameter requiredParameter)
+				{
+					result[member] = new RequiredSerializableMember(member, requiredParameter);
+				}
+			}
+
+			return result;
+		}
+
+		private ITypeResolutionParameter[] FindTypeResolutionParameters(Type attributeType)
+		{
+			List<ITypeResolutionParameter> result = new List<ITypeResolutionParameter>();
+
+			// Declared on this type, its base types and its interfaces.
+			foreach (TypeDefinedAttribute typeAttribute in TypeReflectionUtilities.FindAllTypeDefinedAttributes(Type, attributeType, true))
+			{
+				AddTypeResolutionParameter(typeAttribute.DeclaringType, typeAttribute.Attribute);
+			}
+
+			// Declared on any of its sub-types.
+			foreach (TypeDefinedAttribute typeAttribute in TypeReflectionUtilities.FindAllTypesWithAttribute(attributeType))
+			{
+				if ((typeAttribute.DeclaringType != Type) && Type.IsAssignableFrom(typeAttribute.DeclaringType))
+				{
+					AddTypeResolutionParameter(typeAttribute.DeclaringType, typeAttribute.Attribute);
+				}
+			}
+
+			return result.ToArray();
+
+			void AddTypeResolutionParameter(Type declaringType, Attribute attribute)
+			{
+				if (!(attribute is ITypeResolutionParameter parameter))
+				{
+					return;
+				}
+
+				if (!declaringType.IsAssignableFrom(parameter.Target))
+				{
+					// Declared on a sub-type, referring back to one of its base types: the declaring type is the one that is resolved to.
+					if (!parameter.Target.IsAssignableFrom(declaringType))
 					{
-						filteredCache[index] = serializableMember;
+						return;
 					}
+
+					parameter = parameter switch
+					{
+						ILookupTypeResolutionParameter lookupParameter => new InvertedLookupTypeResolutionParameter(declaringType, lookupParameter),
+						ISequenceTypeResolutionParameter sequenceParameter => new InvertedSequenceTypeResolutionParameter(declaringType, sequenceParameter),
+						_ => new InvertedTypeResolutionParameter(declaringType, parameter)
+					};
 				}
-				else
+
+				// Only keep the parameters that resolve to a type related to this one.
+				if (Type.IsAssignableFrom(parameter.Target) || parameter.Target.IsAssignableFrom(Type))
 				{
-					filteredCache.Add(serializableMember);
+					result.Add(parameter);
 				}
 			}
-
-			return uniqueSerializableMembers.GetOrAdd(attributeType, !filteredCache.IsNullOrEmpty() ? filteredCache.ToArray() : Array.Empty<ISerializableMember>());
 		}
 
-		private IRequiredSerializableMember[] FindRequiredMembers(Type attributeType)
+		/// <summary>
+		/// Gets the location in the serialized data a member writes to: its attribute type combined with its key or index.
+		/// Members that do not define such a location are never considered to write to the same location.
+		/// </summary>
+		private static object GetSerializationLocation(ISerializableMember member)
 		{
-			if (requiredMembers.TryGetValue(attributeType, out IRequiredSerializableMember[] result))
+			switch (member.Attribute)
 			{
-				return result;
+				case ILookupParameter lookupParameter:
+					object key = lookupParameter.Key;
+					bool hasKey = (key != null) && !((key is string keyStr) && (keyStr.Length == 0));
+					return (member.Attribute.GetType(), hasKey ? key : member.Member.Name);
+				case ISequenceParameter sequenceParameter:
+					return (member.Attribute.GetType(), sequenceParameter.Index);
+				default:
+					return null;
 			}
-
-			// Go over the fields and properties that have the desired attribute defined.
-			List<IRequiredSerializableMember> requiredMembersForAttr = new List<IRequiredSerializableMember>();
-			foreach (MemberInfo member in TypeReflectionUtilities.FindAllMembersWithAttribute(Type, attributeType, false, (MemberTypes.Field | MemberTypes.Property)))
-			{
-				Array.ForEach(
-					Attribute.GetCustomAttributes(member, attributeType, true),
-					(a) => requiredMembersForAttr.Add(new RequiredSerializableMember(member, a)));
-			}
-
-			return requiredMembers.GetOrAdd(attributeType, !requiredMembersForAttr.IsNullOrEmpty() ? requiredMembersForAttr.ToArray() : Array.Empty<IRequiredSerializableMember>());
-		}
-
-		private ISerializationCallback[] FindSerializationCallbackMethods(Type attributeType)
-		{
-			if (serializationCallbacks.TryGetValue(attributeType, out ISerializationCallback[] result))
-			{
-				return result;
-			}
-
-			// Go over the methods that have the desired attribute defined.
-			IEnumerable<MemberInfo> callbackMethods = TypeReflectionUtilities.FindAllMembersWithAttribute(Type, attributeType, false, MemberTypes.Method);
-			List<ISerializationCallback> serializationCallbacksForAttr = new List<ISerializationCallback>();
-			foreach (MethodInfo method in TypeReflectionUtilities.FilterBaseMethods(callbackMethods).Cast<MethodInfo>())
-			{
-				Array.ForEach(
-					Attribute.GetCustomAttributes(method, attributeType, true),
-					(a) => serializationCallbacksForAttr.Add(new SerializationCallbackMethod(method, a)));
-			}
-
-			return serializationCallbacks.GetOrAdd(attributeType, !serializationCallbacksForAttr.IsNullOrEmpty() ? serializationCallbacksForAttr.ToArray() : Array.Empty<ISerializationCallback>());
 		}
 	}
 }

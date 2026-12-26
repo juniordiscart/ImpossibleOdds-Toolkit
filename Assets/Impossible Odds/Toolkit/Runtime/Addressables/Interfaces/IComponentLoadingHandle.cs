@@ -5,9 +5,9 @@ namespace ImpossibleOdds.Addressables
 {
 	/// <summary>
 	/// A loading handle interface for game objects being loaded from Addressables.
-	/// Fetches the requested type of component right form the game object upon completion.
+	/// Fetches the requested type of component right from the game object upon completion.
 	/// </summary>
-	/// <typeparam name="TComponent">The component to retrieve from the game object once the is loading complete.</typeparam>
+	/// <typeparam name="TComponent">The component to retrieve from the game object once loading is complete.</typeparam>
 	public interface IComponentLoadingHandle<out TComponent> : IAddressablesLoadingHandle<GameObject>
 	where TComponent : Component
 	{

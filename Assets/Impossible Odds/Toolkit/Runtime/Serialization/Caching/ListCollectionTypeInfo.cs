@@ -7,7 +7,7 @@ namespace ImpossibleOdds.Serialization.Caching
 	/// <summary>
 	/// Contains type information about the kist data structure, i.e. whether it restricts its values to be type restricted, and whether it is an array or not.
 	/// </summary>
-	public class ListCollectionTypeInfo
+	public sealed class ListCollectionTypeInfo
 	{
 		/// <summary>
 		/// Generic type info of the list.
@@ -58,10 +58,12 @@ namespace ImpossibleOdds.Serialization.Caching
 		/// Attempts to process the value to one of a type that is compatible with the collection's underlying element type, if any.
 		/// </summary>
 		/// <param name="value">The value to process to a compatible value.</param>
+		/// <param name="formatProvider">The format provider for culture-dependent conversions. The invariant culture is used when null.</param>
 		/// <returns>A processed value that is compatible with the underlying type of the collection.</returns>
-		public object PostProcessValue(object value)
+		/// <exception cref="SerializationException">The value can't be converted to the element type.</exception>
+		public object PostProcessValue(object value, IFormatProvider formatProvider = null)
 		{
-			return !PassesElementTypeRestriction(value) ? SerializationUtilities.PostProcessValue(value, elementType) : value;
+			return !PassesElementTypeRestriction(value) ? SerializationUtilities.PostProcessValue(value, elementType, formatProvider) : value;
 		}
 	}
 }

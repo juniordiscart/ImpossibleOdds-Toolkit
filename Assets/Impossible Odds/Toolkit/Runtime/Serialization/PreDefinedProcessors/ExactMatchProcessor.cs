@@ -7,40 +7,67 @@ namespace ImpossibleOdds.Serialization.Processors
 	/// </summary>
 	public class ExactMatchProcessor : ISerializationProcessor, IDeserializationProcessor
 	{
-		public ISerializationDefinition Definition { get; }
-
-		public ExactMatchProcessor(ISerializationDefinition definition)
+		/// <inheritdoc />
+		public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
 		{
-			definition.ThrowIfNull(nameof(definition));
-			Definition = definition;
+			if (!CanSerialize(objectToSerialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Serialize(objectToSerialize, context);
+			return true;
 		}
 
-		/// <inheritdoc />
-		public virtual object Serialize(object objectToSerialize)
+		/// <summary>
+		/// Serialize the object, which this processor accepts.
+		/// </summary>
+		protected virtual object Serialize(object objectToSerialize, in SerializationContext context)
 		{
-			this.ThrowIfCantSerialize(objectToSerialize);
 			return objectToSerialize;
 		}
 
 		/// <inheritdoc />
-		public virtual object Deserialize(Type targetType, object dataToDeserialize)
+		public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
 		{
-			this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
+			if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
+			{
+				result = null;
+				return false;
+			}
+
+			result = Deserialize(targetType, dataToDeserialize, context);
+			return true;
+		}
+
+		/// <summary>
+		/// Deserialize the data to a new instance of the target type, which this processor accepts.
+		/// </summary>
+		protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
+		{
 			return dataToDeserialize;
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanSerialize(object objectToSerialize)
+		/// <summary>
+		/// Does this processor accept the object to serialize?
+		/// </summary>
+		public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
 		{
+			definition.ThrowIfNull(nameof(definition));
+
 			return
 				(objectToSerialize != null) &&
-				Definition.SupportedTypes.Contains(objectToSerialize.GetType());
+				definition.SupportedTypes.Contains(objectToSerialize.GetType());
 		}
 
-		/// <inheritdoc />
-		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+		/// <summary>
+		/// Does this processor accept the data to deserialize to the target type?
+		/// </summary>
+		public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
 		{
 			targetType.ThrowIfNull(nameof(targetType));
+			definition.ThrowIfNull(nameof(definition));
 
 			return
 				((dataToDeserialize != null) && targetType.IsInstanceOfType(dataToDeserialize)) ||

@@ -13,9 +13,9 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            NullValueProcessor processor = new NullValueProcessor(sd);
+            NullValueProcessor processor = new NullValueProcessor();
 
-            GenericDeserializationProcessorTester<NullValueProcessor>.CanDeserializeTest(processor, new List<CanDeserializeTestData>()
+            GenericDeserializationProcessorTester<NullValueProcessor>.CanDeserializeTest(processor.CanDeserialize, sd, new List<CanDeserializeTestData>()
             {
                 new CanDeserializeTestData()
                 {
@@ -49,9 +49,9 @@ namespace Tests
         {
             HashSet<Type> supportedTypes = new HashSet<Type>();
             TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-            NullValueProcessor processor = new NullValueProcessor(sd);
+            NullValueProcessor processor = new NullValueProcessor();
 
-            GenericDeserializationProcessorTester<NullValueProcessor>.DeserializeTests(processor, new List<DeserializeTestData>()
+            GenericDeserializationProcessorTester<NullValueProcessor>.DeserializeTests(processor, sd, new List<DeserializeTestData>()
             {
                 new DeserializeTestData()
                 {

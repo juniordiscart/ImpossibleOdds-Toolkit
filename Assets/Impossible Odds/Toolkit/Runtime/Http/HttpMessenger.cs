@@ -47,16 +47,30 @@ namespace ImpossibleOdds.Http
 			request.ThrowIfNull(nameof(request));
 
 			// If it's already pending, then just return the existing handle.
-			if (IsPending(request))
+			if (TryGetMessageHandle(request, out HttpMessageHandle pendingHandle))
 			{
-				return GetMessageHandle(request);
+				return pendingHandle;
 			}
+
+			// Fail before anything is created or sent, rather than when the response arrives.
+			ValidateRequest(request);
 
 			UnityWebRequest unityRequest = GenerateWebRequest(request);
 			HttpMessageHandle messageHandle = new HttpMessageHandle(request, unityRequest);
 			AddPendingRequest(messageHandle);
 
-			UnityWebRequestAsyncOperation webOp = unityRequest.SendWebRequest();
+			UnityWebRequestAsyncOperation webOp;
+			try
+			{
+				webOp = unityRequest.SendWebRequest();
+			}
+			catch
+			{
+				// Don't leave a pending handle or an undisposed web request behind if sending fails.
+				RemovePendingRequest(messageHandle);
+				messageHandle.Dispose();
+				throw;
+			}
 
 			if (!webOp.isDone)
 			{
@@ -105,7 +119,7 @@ namespace ImpossibleOdds.Http
 					unityWebRequest = UnityWebRequest.Put(url, putBinaryRequest.PutData);
 					break;
 				default:
-					throw new HttpException("Request of type {0} could not be mapped to a supported type of {1}.", request.GetType().Name, nameof(UnityWebRequest));
+					throw new HttpException($"Request of type {request.GetType().Name} could not be mapped to a supported type of {nameof(UnityWebRequest)}.");
 			}
 
 			IDictionary headerData = messageConfigurator.GenerateRequestHeaders(request);
@@ -126,56 +140,81 @@ namespace ImpossibleOdds.Http
 
 		private void OnRequestCompleted(HttpMessageHandle handle)
 		{
-			if (!IsPending(handle.Request))
+			// Ignore the completion when the handle was stopped. The same request may have been sent again
+			// since then, so only proceed when this exact handle is the pending one.
+			if (!TryGetMessageHandle(handle.Request, out HttpMessageHandle pendingHandle) || !ReferenceEquals(pendingHandle, handle))
 			{
 				return;
 			}
 
 			RemovePendingRequest(handle);
+			handle.MarkCompleted();
 
-			if (handle.IsError)
+			// The web request stays alive while callbacks and events are invoked, so they can still inspect it,
+			// and is always disposed afterwards, also when processing the response or a listener throws.
+			try
 			{
-				HandleFailed(handle);
-				return;
-			}
-
-			IHttpResponse response;
-			using (UnityWebRequest webOp = handle.WebRequest)
-			{
-				response = InstantiateResponse(handle);
-				messageConfigurator.ProcessResponseHeaders(response, webOp.GetResponseHeaders());
-
-				switch (response)
+				if (handle.IsError)
 				{
-					// If the response expects structured data to be returned,
-					case IHttpStructuredResponse structuredResponse when !string.IsNullOrWhiteSpace(webOp.downloadHandler.text):
-						messageConfigurator.ProcessResponsePostBody(structuredResponse, webOp.downloadHandler.text);
-						break;
-					case IHttpAudioClipResponse audioClipResponse:
-						audioClipResponse.AudioClip = DownloadHandlerAudioClip.GetContent(webOp);
-						break;
-					case IHttpTextureResponse textureResponse:
-						textureResponse.Texture = DownloadHandlerTexture.GetContent(webOp);
-						break;
-					case IHttpAssetBundleResponse assetBundleResponse:
-						assetBundleResponse.AssetBundle = DownloadHandlerAssetBundle.GetContent(webOp);
-						break;
-					case IHttpCustomResponse customResponse:
-						try
-						{
-							customResponse.ProcessResponse(handle.WebRequest);
-						}
-						catch (Exception e)
-						{
-							Log.Exception(e);
-						}
-
-						break;
+					HandleFailed(handle);
+					return;
 				}
+
+				handle.Response = ProcessResponse(handle);
+				HandleCompleted(handle);
+			}
+			finally
+			{
+				handle.Dispose();
+			}
+		}
+
+		private IHttpResponse ProcessResponse(HttpMessageHandle handle)
+		{
+			UnityWebRequest webOp = handle.WebRequest;
+			IHttpResponse response = InstantiateResponse(handle);
+			messageConfigurator.ProcessResponseHeaders(response, webOp.GetResponseHeaders());
+
+			switch (response)
+			{
+				// If the response expects structured data to be returned,
+				case IHttpStructuredResponse structuredResponse when !string.IsNullOrWhiteSpace(webOp.downloadHandler.text):
+					messageConfigurator.ProcessResponsePostBody(structuredResponse, webOp.downloadHandler.text);
+					break;
+				case IHttpAudioClipResponse audioClipResponse:
+					audioClipResponse.AudioClip = DownloadHandlerAudioClip.GetContent(webOp);
+					break;
+				case IHttpTextureResponse textureResponse:
+					textureResponse.Texture = DownloadHandlerTexture.GetContent(webOp);
+					break;
+				case IHttpAssetBundleResponse assetBundleResponse:
+					assetBundleResponse.AssetBundle = DownloadHandlerAssetBundle.GetContent(webOp);
+					break;
+				case IHttpCustomResponse customResponse:
+					try
+					{
+						customResponse.ProcessResponse(webOp);
+					}
+					catch (Exception e)
+					{
+						Log.Exception(e);
+					}
+
+					break;
 			}
 
-			handle.Response = response;
-			HandleCompleted(handle);
+			return response;
+		}
+
+		/// <summary>
+		/// Aborts the web request of the stopped handle and disposes it.
+		/// </summary>
+		/// <param name="handle">The handle that got stopped.</param>
+		protected override void HandleStopped(HttpMessageHandle handle)
+		{
+			handle.ThrowIfNull(nameof(handle));
+			handle.MarkStopped();
+			handle.Dispose();
 		}
 
 		/// <summary>
@@ -226,7 +265,7 @@ namespace ImpossibleOdds.Http
 			public virtual string GenerateRequestUrl(IHttpRequest request)
 			{
 				request.ThrowIfNull(nameof(request));
-				IDictionary urlParams = Serializer.Serialize<IDictionary>(request, urlDefinition);
+				IDictionary urlParams = Serializer.Serialize<IDictionary>(request, new SerializationContext(urlDefinition));
 
 				if ((urlParams == null) || (urlParams.Count == 0))
 				{
@@ -240,7 +279,7 @@ namespace ImpossibleOdds.Http
 			public virtual IDictionary GenerateRequestHeaders(IHttpRequest request)
 			{
 				request.ThrowIfNull(nameof(request));
-				return Serializer.Serialize<IDictionary>(request, headerDefinition);
+				return Serializer.Serialize<IDictionary>(request, new SerializationContext(headerDefinition));
 			}
 
 			/// <inheritdoc />
@@ -262,7 +301,7 @@ namespace ImpossibleOdds.Http
 
 				if ((headers != null) && (headers.Count > 0))
 				{
-					Serializer.Deserialize(response, headers, headerDefinition);
+					Serializer.Deserialize(response, headers, new SerializationContext(headerDefinition));
 				}
 			}
 

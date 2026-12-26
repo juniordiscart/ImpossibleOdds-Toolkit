@@ -43,11 +43,11 @@ namespace Tests
 		{
 			HashSet<Type> supportedTypes = new HashSet<Type>();
 			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			EnumProcessor processor = new EnumProcessor(sd);
+			EnumProcessor processor = new EnumProcessor();
 			IEnumAliasFeature enumAliasFeature = new EnumAliasFeature<JsonEnumStringAttribute, JsonEnumAliasAttribute>();
 
 			// Test serialization without alias feature support
-			GenericSerializationProcessorTester<EnumProcessor>.CanSerializeTest(processor, supportedTypes,
+			GenericSerializationProcessorTester<EnumProcessor>.CanSerializeTest(processor.CanSerialize, sd, supportedTypes,
 				new List<CanSerializeTestData>()
 				{
 					new CanSerializeTestData()
@@ -63,7 +63,7 @@ namespace Tests
 			processor.AliasFeature = enumAliasFeature;
 
 			// Test serialization with alias feature support
-			GenericSerializationProcessorTester<EnumProcessor>.CanSerializeTest(processor, supportedTypes,
+			GenericSerializationProcessorTester<EnumProcessor>.CanSerializeTest(processor.CanSerialize, sd, supportedTypes,
 				new List<CanSerializeTestData>()
 				{
 					new CanSerializeTestData()
@@ -82,11 +82,11 @@ namespace Tests
 		{
 			HashSet<Type> supportedTypes = new HashSet<Type>();
 			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			EnumProcessor processor = new EnumProcessor(sd);
+			EnumProcessor processor = new EnumProcessor();
 			IEnumAliasFeature enumAliasFeature = new EnumAliasFeature<JsonEnumStringAttribute, JsonEnumAliasAttribute>();
 
 			// Test serialization without alias feature support
-			GenericDeserializationProcessorTester<EnumProcessor>.CanDeserializeTest(processor,
+			GenericDeserializationProcessorTester<EnumProcessor>.CanDeserializeTest(processor.CanDeserialize, sd,
 				new List<CanDeserializeTestData>()
 				{
 					new CanDeserializeTestData()
@@ -119,7 +119,7 @@ namespace Tests
 			processor.AliasFeature = enumAliasFeature;
 
 			// Test serialization with alias feature support
-			GenericDeserializationProcessorTester<EnumProcessor>.CanDeserializeTest(processor,
+			GenericDeserializationProcessorTester<EnumProcessor>.CanDeserializeTest(processor.CanDeserialize, sd,
 				new List<CanDeserializeTestData>()
 				{
 					new CanDeserializeTestData()
@@ -157,15 +157,15 @@ namespace Tests
 			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
 			sd.SetProcessors(new IProcessor[]
 			{
-				new ExactMatchProcessor(sd), // Add this processor so that serialized values are accepted by the serialization definition.
-				new PrimitiveTypeProcessor(sd) // Processing values to an appropriately supported type by the serialization definition.
+				new ExactMatchProcessor(), // Add this processor so that serialized values are accepted by the serialization definition.
+				new PrimitiveTypeProcessor() // Processing values to an appropriately supported type by the serialization definition.
 			});
 
 			IEnumAliasFeature enumAliasFeature = new EnumAliasFeature<JsonEnumStringAttribute, JsonEnumAliasAttribute>();
-			EnumProcessor processor = new EnumProcessor(sd);
+			EnumProcessor processor = new EnumProcessor();
 
 			// No enum alias support.
-			GenericSerializationProcessorTester<EnumProcessor>.SerializeTest(processor, supportedTypes, new[]
+			GenericSerializationProcessorTester<EnumProcessor>.SerializeTest(processor, sd, supportedTypes, new[]
 			{
 				new SerializeTestData()
 				{
@@ -190,11 +190,14 @@ namespace Tests
 						new SerializationThrowingValue(typeof(SerializationException), 101),
 						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
 						new SerializationThrowingValue(typeof(SerializationException), "ABC"),
-						// The underlying value of the enum is not valid to the serialization definition.
-						new SerializationThrowingValue(typeof(SerializationException), EnumPosition.First),
-						new SerializationThrowingValue(typeof(SerializationException), EnumDifficultyMode.Easy),
-						new SerializationThrowingValue(typeof(SerializationException), EnumGameModifierFlags.Modifier1),
 					},
+					passingValues = new List<SerializeValue>()
+					{
+						// The underlying type of the enum isn't supported, so its value is written as a number in a string.
+						new SerializeValue(typeof(string), EnumPosition.First),
+						new SerializeValue(typeof(string), EnumDifficultyMode.Easy),
+						new SerializeValue(typeof(string), EnumGameModifierFlags.Modifier1),
+					}
 				},
 				new SerializeTestData()
 				{
@@ -252,7 +255,7 @@ namespace Tests
 
 			// Adding enum alias support.
 			processor.AliasFeature = enumAliasFeature;
-			GenericSerializationProcessorTester<EnumProcessor>.SerializeTest(processor, supportedTypes, new[]
+			GenericSerializationProcessorTester<EnumProcessor>.SerializeTest(processor, sd, supportedTypes, new[]
 			{
 				new SerializeTestData()
 				{
@@ -277,11 +280,11 @@ namespace Tests
 						new SerializationThrowingValue(typeof(SerializationException), 101),
 						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
 						new SerializationThrowingValue(typeof(SerializationException), "ABC"),
-						// The underlying value of the enum is not valid to the serialization definition.
-						new SerializationThrowingValue(typeof(SerializationException), EnumPosition.First),
 					},
 					passingValues = new List<SerializeValue>()
 					{
+						// This enum has no string representation, and its underlying type isn't supported, so its value is written as a number in a string.
+						new SerializeValue(typeof(string), EnumPosition.First),
 						new SerializeValue(typeof(string), EnumDifficultyMode.Easy),
 						new SerializeValue(typeof(string), EnumGameModifierFlags.Modifier1)
 					}
@@ -348,13 +351,13 @@ namespace Tests
 			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
 			sd.SetProcessors(new IProcessor[]
 			{
-				new ExactMatchProcessor(sd), // Add this processor so that serialized values are accepted by the serialization definition.
-				new PrimitiveTypeProcessor(sd) // Processing values to an appropriately supported type by the serialization definition.
+				new ExactMatchProcessor(), // Add this processor so that serialized values are accepted by the serialization definition.
+				new PrimitiveTypeProcessor() // Processing values to an appropriately supported type by the serialization definition.
 			});
 
-			EnumProcessor processor = new EnumProcessor(sd);
+			EnumProcessor processor = new EnumProcessor();
 			
-			GenericDeserializationProcessorTester<EnumProcessor>.DeserializeTests(processor, new []
+			GenericDeserializationProcessorTester<EnumProcessor>.DeserializeTests(processor, sd, new []
 			{
 				new DeserializeTestData()
 				{
@@ -387,7 +390,7 @@ namespace Tests
 			});
 
 			processor.AliasFeature = new EnumAliasFeature<JsonEnumStringAttribute, JsonEnumAliasAttribute>();
-			GenericDeserializationProcessorTester<EnumProcessor>.DeserializeTests(processor, new []
+			GenericDeserializationProcessorTester<EnumProcessor>.DeserializeTests(processor, sd, new []
 			{
 				new DeserializeTestData()
 				{

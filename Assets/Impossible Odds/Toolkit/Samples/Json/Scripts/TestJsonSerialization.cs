@@ -75,7 +75,7 @@
 			Stopwatch serializationTimer = Stopwatch.StartNew();
 			JsonProcessor.Serialize(animalRegister, jsonBuilder, jsonOptions);
 			serializationTimer.Stop();
-			logBuilder.AppendLine(string.Format("Serialized the animal register in {0} ms.", serializationTimer.ElapsedMilliseconds));
+			logBuilder.AppendLine($"Serialized the animal register in {serializationTimer.ElapsedMilliseconds} ms.");
 
 			UpdateLog();
 			txtJson.text = jsonBuilder.ToString();
@@ -87,7 +87,7 @@
 			Stopwatch deserializationTimer = Stopwatch.StartNew();
 			animalRegister = JsonProcessor.Deserialize<AnimalRegister>(txtJson.text, jsonOptions);
 			deserializationTimer.Stop();
-			logBuilder.AppendLine(string.Format("Deserialized the animal register in {0}ms.", deserializationTimer.ElapsedMilliseconds));
+			logBuilder.AppendLine($"Deserialized the animal register in {deserializationTimer.ElapsedMilliseconds}ms.");
 
 			UpdateLog();
 			btnSerialize.interactable = animalRegister != null;

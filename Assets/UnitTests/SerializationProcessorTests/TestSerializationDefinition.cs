@@ -9,9 +9,9 @@ namespace Tests
 {
 	public class TestSerializationDefinition : ISerializationDefinition
 	{
-		public IEnumerable<ISerializationProcessor> SerializationProcessors { get; set; }
+		public IReadOnlyList<ISerializationProcessor> SerializationProcessors { get; set; }
 
-		public IEnumerable<IDeserializationProcessor> DeserializationProcessors { get; set; }
+		public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors { get; set; }
 
 		public HashSet<Type> SupportedTypes { get; set; }
 

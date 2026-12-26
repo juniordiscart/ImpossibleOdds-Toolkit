@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using ImpossibleOdds.ReflectionCaching;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -39,7 +40,9 @@ namespace ImpossibleOdds.DependencyInjection
 		#endregion
 
 		/// <inheritdoc />
-		public IDependencyContainer DependencyContainer { get; private set; } = new DependencyContainer();
+		public IDependencyContainer DependencyContainer { get; private set; } = new DependencyContainer(GlobalContainerName);
+
+		private const string GlobalContainerName = "Global";
 
 		private GlobalDependencyScope()
 		{
@@ -67,18 +70,22 @@ namespace ImpossibleOdds.DependencyInjection
 
 				if (containerProviderMethod.ReturnType == null)
 				{
-					throw new DependencyInjectionException("The method '{0}' defined on type '{1}' is marked as a dependency container provider for the global dependency scope, but does has no return value defined.", containerProviderMethod.Name, containerProviderMethod.DeclaringType.FullName);
+					throw new DependencyInjectionException($"The method '{containerProviderMethod.Name}' defined on type '{containerProviderMethod.DeclaringType.FullName}' is marked as a dependency container provider for the global dependency scope, but does has no return value defined.");
 				}
 				else if (!typeof(IDependencyContainer).IsAssignableFrom(containerProviderMethod.ReturnType))
 				{
-					throw new DependencyInjectionException("The method '{0}' defined on type '{1}' is marked as a dependency container provider for the global dependency scope, but the return type is not assignable from type '{2}'.", containerProviderMethod.Name, containerProviderMethod.DeclaringType.FullName, typeof(IDependencyContainer).Name);
+					throw new DependencyInjectionException($"The method '{containerProviderMethod.Name}' defined on type '{containerProviderMethod.DeclaringType.FullName}' is marked as a dependency container provider for the global dependency scope, but the return type is not assignable from type '{typeof(IDependencyContainer).Name}'.");
 				}
 
 				DependencyContainer = containerProviderMethod.Invoke(null, null) as IDependencyContainer;
+				if ((DependencyContainer is DependencyContainer container) && string.IsNullOrEmpty(container.Name))
+				{
+					container.Name = GlobalContainerName;
+				}
 			}
 			else
 			{
-				DependencyContainer = new DependencyContainer();
+				DependencyContainer = new DependencyContainer(GlobalContainerName);
 			}
 		}
 
@@ -109,7 +116,7 @@ namespace ImpossibleOdds.DependencyInjection
 			List<MethodInfo> methods = new List<MethodInfo>();
 			foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
 			{
-				foreach (Type type in assembly.GetTypes())
+				foreach (Type type in TypeReflectionUtilities.GetLoadableTypes(assembly))
 				{
 					foreach (MethodInfo method in type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
 					{

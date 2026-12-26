@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
-using System.Threading.Tasks;
 using System.Xml.Linq;
 using ImpossibleOdds.Serialization;
 using ImpossibleOdds.Serialization.Caching;
@@ -12,180 +11,218 @@ namespace ImpossibleOdds.Xml.Processors
 {
     public class XmlCustomObjectProcessor : AbstractCustomObjectProcessor, IDeserializationToTargetProcessor
     {
+        /// <summary>
+        /// Returned for members that are not present in the source data, and should be left untouched.
+        /// </summary>
+        private static readonly object NotPresent = new object();
+
         public bool ParallelProcessingEnabled => ParallelProcessingFeature is { Enabled: true };
         public bool SupportsRequiredValues => RequiredValueFeature != null;
         public IParallelProcessingFeature ParallelProcessingFeature { get; set; }
         public IRequiredValueFeature RequiredValueFeature { get; set; }
         public IXmlTypeResolutionFeature TypeResolutionFeature { get; }
-        public XmlSerializationDefinition XmlDefinition { get; }
 
-        public XmlCustomObjectProcessor(XmlSerializationDefinition definition, IXmlTypeResolutionFeature typeResolutionFeature)
-            : base(definition)
+        public XmlCustomObjectProcessor(IXmlTypeResolutionFeature typeResolutionFeature)
         {
-            definition.ThrowIfNull(nameof(definition));
             typeResolutionFeature.ThrowIfNull(nameof(typeResolutionFeature));
-            XmlDefinition = definition;
             TypeResolutionFeature = typeResolutionFeature;
         }
 
         /// <inheritdoc />
-        public override object Serialize(object objectToSerialize)
+        public override bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
         {
-            this.ThrowIfCantSerialize(objectToSerialize);
-            
-            if (objectToSerialize == null)
+            if (!CanSerialize(objectToSerialize, context.Definition))
             {
-                return null;
+                result = null;
+                return false;
             }
-            
-            XElement element = new XElement("Element"); // At this stage, we don't know the name yet.
 
-            InvokeOnSerializationCallback(objectToSerialize, element);
-            object serializedResult = Serialize(objectToSerialize, element);
-            InvokeOnSerializedCallback(objectToSerialize, element);
-            return serializedResult;
+            result = Serialize(objectToSerialize, context);
+            return true;
         }
 
         /// <inheritdoc />
-        public override object Deserialize(Type targetType, object dataToDeserialize)
+        public override bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
         {
-            this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
+            // The instance type is resolved once, both to check whether this processor accepts the data and to create the instance.
+            if (!TryResolveInstanceType(targetType, dataToDeserialize, context, out Type instanceType))
+            {
+                result = null;
+                return false;
+            }
 
-            Type instanceType = TypeResolutionFeature.FindTypeInSourceData(targetType, (XElement)dataToDeserialize, XmlDefinition);
+            // Without data, the nullable target type resolves to null.
+            if (dataToDeserialize == null)
+            {
+                result = null;
+                return true;
+            }
+
             object targetInstance = SerializationUtilities.CreateInstance(instanceType);
-            Deserialize(targetInstance, dataToDeserialize);
-            return targetInstance;
-        }
-        
-        /// <inheritdoc />
-        public virtual void Deserialize(object deserializationTarget, object dataToDeserialize)
-        {
-            this.ThrowIfCantDeserializeToTarget(deserializationTarget, dataToDeserialize);
-
-            // If the source value is null, then there is little to do.
-            if (dataToDeserialize == null)
-            {
-                return;
-            }
-
-            InvokeOnDeserializationCallback(deserializationTarget, dataToDeserialize);
-            Deserialize(deserializationTarget, (XElement)dataToDeserialize);
-            InvokeOnDeserializedCallback(deserializationTarget, dataToDeserialize);
+            DeserializeInto(targetInstance, (XElement)dataToDeserialize, context);
+            result = targetInstance;
+            return true;
         }
 
         /// <inheritdoc />
-        public override bool CanSerialize(object objectToSerialize)
+        public bool TryDeserialize(object deserializationTarget, object dataToDeserialize, in SerializationContext context)
         {
-            return
-                (objectToSerialize == null) ||
-                Attribute.IsDefined(objectToSerialize.GetType(), typeof(XmlObjectAttribute), true);
-        }
-
-        /// <inheritdoc />
-        public override bool CanDeserialize(Type targetType, object dataToDeserialize)
-        {
-            targetType.ThrowIfNull(nameof(targetType));
-
-            if (dataToDeserialize == null)
-            {
-                return SerializationUtilities.IsNullableType(targetType);
-            }
-
-            if (dataToDeserialize is not XElement xElement)
+            // Resolved with the context of the call, rather than through the hook, which starts from a context of its own.
+            if ((deserializationTarget == null) || !TryResolveInstanceType(deserializationTarget.GetType(), dataToDeserialize, context, out _))
             {
                 return false;
             }
 
-            Type instanceType = TypeResolutionFeature.FindTypeInSourceData(targetType, xElement, XmlDefinition);
-            return Attribute.IsDefined(instanceType, typeof(XmlObjectAttribute), true);
+            // If the source value is null, then there is little to do.
+            if (dataToDeserialize != null)
+            {
+                DeserializeInto(deserializationTarget, (XElement)dataToDeserialize, context);
+            }
+
+            return true;
         }
 
         /// <inheritdoc />
-        public bool CanDeserialize(object deserializationTarget, object dataToDeserialize)
+        public override bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
         {
-            return deserializationTarget != null && CanDeserialize(deserializationTarget.GetType(), dataToDeserialize);
+            definition.ThrowIfNull(nameof(definition));
+
+            return
+                (definition is IXmlSerializationDefinition) &&
+                ((objectToSerialize == null) || SerializationUtilities.GetTypeMap(objectToSerialize.GetType()).IsMarkedWith(typeof(XmlObjectAttribute)));
         }
 
-        private XElement Serialize(object source, XElement element)
+        /// <inheritdoc />
+        public override bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
+        {
+            definition.ThrowIfNull(nameof(definition));
+
+            return TryResolveInstanceType(targetType, dataToDeserialize, new SerializationContext(definition), out _);
+        }
+
+        /// <summary>
+        /// Does this processor accept the data to apply onto the existing target?
+        /// </summary>
+        public bool CanDeserialize(object deserializationTarget, object dataToDeserialize, ISerializationDefinition definition)
+        {
+            definition.ThrowIfNull(nameof(definition));
+
+            // Not through CanDeserialize(Type, object, ISerializationDefinition): from within this class, that call would resolve to this overload instead of the overridden one, and recurse endlessly.
+            return (deserializationTarget != null) && TryResolveInstanceType(deserializationTarget.GetType(), dataToDeserialize, new SerializationContext(definition), out _);
+        }
+
+        /// <summary>
+        /// Serialize the object, which this processor accepts.
+        /// </summary>
+        protected virtual object Serialize(object objectToSerialize, in SerializationContext context)
+        {
+            if (objectToSerialize == null)
+            {
+                return null;
+            }
+
+            XElement element = new XElement("Element"); // At this stage, we don't know the name yet.
+
+            InvokeOnSerializationCallback(objectToSerialize, element);
+            object serializedResult = SerializeMembers(objectToSerialize, element, context);
+            InvokeOnSerializedCallback(objectToSerialize, element);
+            return serializedResult;
+        }
+
+        /// <summary>
+        /// Apply the data onto the existing target, which this processor accepts.
+        /// </summary>
+        protected virtual void DeserializeInto(object deserializationTarget, XElement source, in SerializationContext context)
+        {
+            InvokeOnDeserializationCallback(deserializationTarget, source);
+            DeserializeMembers(deserializationTarget, source, context);
+            InvokeOnDeserializedCallback(deserializationTarget, source);
+        }
+
+        /// <summary>
+        /// Finds the type of the instance to create for the data, and checks whether this processor accepts it.
+        /// </summary>
+        private bool TryResolveInstanceType(Type targetType, object dataToDeserialize, in SerializationContext context, out Type instanceType)
+        {
+            targetType.ThrowIfNull(nameof(targetType));
+
+            if (context.Definition is not IXmlSerializationDefinition xmlDefinition)
+            {
+                instanceType = null;
+                return false;
+            }
+
+            switch (dataToDeserialize)
+            {
+                case null:
+                    instanceType = targetType;
+                    return SerializationUtilities.IsNullableType(targetType);
+                case XElement xElement:
+                    instanceType = TypeResolutionFeature.FindTypeInSourceData(targetType, xElement, xmlDefinition, context);
+                    return SerializationUtilities.GetTypeMap(instanceType).IsMarkedWith(typeof(XmlObjectAttribute));
+                default:
+                    instanceType = null;
+                    return false;
+            }
+        }
+
+        private XElement SerializeMembers(object source, XElement element, in SerializationContext context)
         {
             Type sourceType = source.GetType();
             ISerializationReflectionMap sourceTypeCache = SerializationUtilities.GetTypeMap(sourceType);
             ISerializableMember[] elementFields = sourceTypeCache.GetUniqueSerializableMembers(typeof(AbstractXmlMemberAttribute));
 
-            if (ParallelProcessingEnabled)
+            if (ParallelProcessingFeature.ShouldProcessInParallel(context, elementFields.Length))
             {
-                // Since there's no logical way of determining the order in which values are processed
-                // in parallel for XML, the results are cached in an array, which is applied to the
-                // element in sequence.
-                XObject[] resultsCache = new XObject[elementFields.Length];
-                Parallel.For(0, resultsCache.Length, index =>
+                element.Add(SerializeInParallel(source, elementFields, context));
+            }
+            else
+            {
+                foreach (ISerializableMember sourceMember in elementFields)
                 {
-                    XObject serializedMember = SerializeMember(elementFields[index]);
-                    resultsCache[index] = serializedMember; // No need to lock because of fixed array size.
-                });
-
-                foreach (XObject xObject in resultsCache)
-                {
-                    element.Add(xObject);
+                    element.Add(SerializeMember(source, sourceMember, context));
                 }
             }
-            else
-            {
-                Array.ForEach(elementFields, sourceMember =>
-                {
-                    element.Add(SerializeMember(sourceMember));
-                });
-            }
 
-            // Find a type resolution parameter, if any. If none are available, then this element is done.
-            XmlTypeAttribute typeResolveParameter = ResolveTypeForSerialization(sourceType);
-            if (typeResolveParameter == null)
-            {
-                return element;
-            }
-
-            // Find a type resolution key. If information is already filled
-            // in the expected place, then this element is already done.
-            XName typeKey = typeResolveParameter.KeyOverride ?? TypeResolutionFeature.TypeResolutionKey;
-            if ((element.Element(typeKey) != null) || (element.Attribute(typeKey) != null))
-            {
-                return element;
-            }
-
-            // Add the type information either as an element, or an attribute.
-            object typeValue = typeResolveParameter.Value ?? typeResolveParameter.Target.Name;
-            if (typeResolveParameter.SetAsElement)
-            {
-                typeValue = Serializer.Serialize(typeValue, Definition);
-                element.Add(new XElement(typeKey, typeValue));
-            }
-            else
-            {
-                typeValue = Serializer.Serialize(typeValue, XmlDefinition.AttributeSerializationDefinition);
-                typeValue = SerializationUtilities.PostProcessValue<string>(typeValue);
-                element.SetAttributeValue(typeKey, typeValue);
-            }
-
+            // Include type information, if available.
+            TypeResolutionFeature.InsertTypeInData(sourceType, element, GetXmlDefinition(context), context);
             return element;
-
-            XObject SerializeMember(ISerializableMember sourceMember)
-            {
-                object value = sourceMember.GetValue(source);
-
-                return sourceMember.Attribute switch
-                {
-                    XmlAttributeAttribute attributeAttribute => Serialize(value, sourceMember.Member, attributeAttribute),
-                    XmlElementAttribute elementAttribute => Serialize(value, sourceMember.Member, elementAttribute),
-                    XmlListElementAttribute listElementAttribute => Serialize(value, sourceMember.Member, listElementAttribute),
-                    XmlCDataAttribute cdataElementAttribute => Serialize(value, sourceMember.Member, cdataElementAttribute),
-                    _ => throw new XmlException($"Unsupported XML serialization attribute of type {sourceMember.Attribute.GetType().Name}.")
-                };
-            }
         }
 
-        private XElement Serialize(object fieldValue, MemberInfo memberInfo, XmlElementAttribute elementAttribute)
+        /// <summary>
+        /// Each member writes to its own slot, so that no locking is needed and the order of the members is kept.
+        /// Kept in a method of its own, so that processing sequentially doesn't allocate the closure of its lambda.
+        /// </summary>
+        private XObject[] SerializeInParallel(object source, ISerializableMember[] elementFields, in SerializationContext context)
         {
-            fieldValue = Serializer.Serialize(fieldValue, Definition);
+            XObject[] results = new XObject[elementFields.Length];
+            ParallelProcessingFeature.ProcessIndices(context, results.Length, (index, workerContext) => results[index] = SerializeMember(source, elementFields[index], workerContext));
+            return results;
+        }
+
+        private XObject SerializeMember(object source, ISerializableMember sourceMember, in SerializationContext context)
+        {
+            object value = sourceMember.GetValue(source);
+
+            return sourceMember.Attribute switch
+            {
+                XmlAttributeAttribute attributeAttribute => SerializeValue(value, sourceMember.Member, attributeAttribute, context),
+                XmlElementAttribute elementAttribute => SerializeValue(value, sourceMember.Member, elementAttribute, context),
+                XmlListElementAttribute listElementAttribute => SerializeValue(value, sourceMember.Member, listElementAttribute, context),
+                XmlCDataAttribute cdataElementAttribute => SerializeValue(value, sourceMember.Member, cdataElementAttribute, context),
+                _ => throw new XmlException($"Unsupported XML serialization attribute of type {sourceMember.Attribute.GetType().Name}.")
+            };
+        }
+
+        private XElement SerializeValue(object fieldValue, MemberInfo memberInfo, XmlElementAttribute elementAttribute, in SerializationContext context)
+        {
+            fieldValue = Serializer.Serialize(fieldValue, context);
+
+            // Null values are marked as such, so that they can be told apart from empty values.
+            if (fieldValue == null)
+            {
+                return XmlUtilities.CreateNilElement(GetElementKey(elementAttribute, memberInfo));
+            }
 
             if (fieldValue is not XElement xmlElement)
             {
@@ -196,19 +233,32 @@ namespace ImpossibleOdds.Xml.Processors
             return xmlElement;
         }
 
-        private XAttribute Serialize(object fieldValue, MemberInfo memberInfo, XmlAttributeAttribute attributeAttribute)
+        private XAttribute SerializeValue(object fieldValue, MemberInfo memberInfo, XmlAttributeAttribute attributeAttribute, in SerializationContext context)
         {
-            return new XAttribute(GetElementKey(attributeAttribute, memberInfo), Serializer.Serialize(fieldValue, XmlDefinition.AttributeSerializationDefinition));
+            // A null value is left out, which leaves the member untouched when deserializing.
+            if (fieldValue == null)
+            {
+                return null;
+            }
+
+            return new XAttribute(GetElementKey(attributeAttribute, memberInfo), Serializer.Serialize(fieldValue, context.WithDefinition(GetXmlDefinition(context).AttributeSerializationDefinition)));
         }
 
-        private XElement Serialize(object fieldValue, MemberInfo memberInfo, XmlListElementAttribute listElementAttribute)
+        private XElement SerializeValue(object fieldValue, MemberInfo memberInfo, XmlListElementAttribute listElementAttribute, in SerializationContext context)
         {
+            // A null value is left out, which leaves the member untouched when deserializing.
+            // An empty element would deserialize as an empty list instead of null.
+            if (fieldValue == null)
+            {
+                return null;
+            }
+
             if (fieldValue is not IList)
             {
                 throw new XmlException($"The value of member {memberInfo.Name} of type {memberInfo.DeclaringType?.Name} is requested to be serialized as a list, but does not implement the {nameof(IList)} interface.");
             }
 
-            fieldValue = Serializer.Serialize(fieldValue, Definition);
+            fieldValue = Serializer.Serialize(fieldValue, context);
 
             // If the serialized field is not an XML element, then we can't continue.
             if (!(fieldValue is XElement xmlElement))
@@ -225,107 +275,109 @@ namespace ImpossibleOdds.Xml.Processors
             return xmlElement;
         }
 
-        private XElement Serialize(object fieldValue, MemberInfo memberInfo, XmlCDataAttribute cdataAttribute)
+        private XElement SerializeValue(object fieldValue, MemberInfo memberInfo, XmlCDataAttribute cdataAttribute, in SerializationContext context)
         {
             XElement cdataParent = new XElement(GetElementKey(cdataAttribute, memberInfo));
 
             if (fieldValue != null)
             {
-                cdataParent.Add(new XCData((string)Serializer.Serialize(fieldValue, XmlDefinition.CDataSerializationDefinition)));
+                cdataParent.Add(new XCData((string)Serializer.Serialize(fieldValue, context.WithDefinition(GetXmlDefinition(context).CDataSerializationDefinition))));
             }
 
             return cdataParent;
         }
 
-        private void Deserialize(object target, XElement source)
+        private void DeserializeMembers(object target, XElement source, in SerializationContext context)
         {
-            // Process child elements and attributes. Don't bother if it doesn't have any.
-            if (!source.HasElements && !source.HasAttributes)
-            {
-                return;
-            }
-
+            // Even without any child elements or attributes, the members are still processed, so that missing required members are reported.
             Type targetType = target.GetType();
             ISerializationReflectionMap typeMap = SerializationUtilities.GetTypeMap(targetType);
             ISerializableMember[] members = typeMap.GetSerializableMembers(typeof(AbstractXmlMemberAttribute));
 
-            if (XmlDefinition.ParallelProcessingEnabled && (members.Length > 1))
+            if (ParallelProcessingFeature.ShouldProcessInParallel(context, members.Length))
             {
-                Parallel.ForEach(members, member =>
-                {
-                    object result = DeserializeMember(member);
-                    lock (target) member.SetValue(target, result);
-                });
+                DeserializeInParallel(target, members, source, typeMap, context);
             }
             else
             {
-                Array.ForEach(members, member =>
+                foreach (ISerializableMember member in members)
                 {
-                    member.SetValue(target, DeserializeMember(member));
-                });
-            }
-
-            return;
-
-            object DeserializeMember(ISerializableMember targetMember)
-            {
-                object result = targetMember.Attribute switch
-                {
-                    XmlAttributeAttribute attributeAttribute => Deserialize(source, targetMember, attributeAttribute, typeMap),
-                    XmlElementAttribute elementAttribute => Deserialize(source, targetMember, elementAttribute, typeMap),
-                    XmlListElementAttribute listElementAttribute => Deserialize(source, targetMember, listElementAttribute, typeMap),
-                    XmlCDataAttribute cdataElementAttribute => Deserialize(source, targetMember, cdataElementAttribute, typeMap),
-                    _ => throw new XmlException($"Unsupported XML deserialization attribute of type {targetMember.Attribute.GetType().Name}.")
-                };
-
-                if (result != null)
-                {
-                    return result;
+                    object result = DeserializeMember(source, member, typeMap, context);
+                    if (result != NotPresent)
+                    {
+                        member.SetValue(target, result);
+                    }
                 }
-
-                if (SupportsRequiredValues && !RequiredValueFeature.IsValueValid(targetType, targetMember, null))
-                {
-                    throw new XmlException($"The member '{targetMember.Member.Name}' is marked as required on type {targetMember.Member.DeclaringType?.Name} but the value is null in the source.");
-                }
-
-                Type memberType = targetMember.MemberType;
-                return memberType.IsValueType ? Activator.CreateInstance(memberType, true) : null;
             }
         }
 
-        private object Deserialize(XElement source, ISerializableMember memberInfo, XmlAttributeAttribute attributeInfo, ISerializationReflectionMap typeMap)
+        /// <summary>
+        /// Processes the members into slots first, and assigns them afterwards, so that no locking is needed.
+        /// Kept in a method of its own, so that processing sequentially doesn't allocate the closure of its lambda.
+        /// </summary>
+        private void DeserializeInParallel(object target, ISerializableMember[] members, XElement source, ISerializationReflectionMap typeMap, in SerializationContext context)
+        {
+            object[] results = new object[members.Length];
+            ParallelProcessingFeature.ProcessIndices(context, results.Length, (index, workerContext) => results[index] = DeserializeMember(source, members[index], typeMap, workerContext));
+
+            for (int index = 0; index < members.Length; index++)
+            {
+                if (results[index] != NotPresent)
+                {
+                    members[index].SetValue(target, results[index]);
+                }
+            }
+        }
+
+        private object DeserializeMember(XElement source, ISerializableMember targetMember, ISerializationReflectionMap typeMap, in SerializationContext context)
+        {
+            object result = targetMember.Attribute switch
+            {
+                XmlAttributeAttribute attributeAttribute => DeserializeValue(source, targetMember, attributeAttribute, typeMap, context),
+                XmlElementAttribute elementAttribute => DeserializeValue(source, targetMember, elementAttribute, typeMap, context),
+                XmlListElementAttribute listElementAttribute => DeserializeValue(source, targetMember, listElementAttribute, typeMap, context),
+                XmlCDataAttribute cdataElementAttribute => DeserializeValue(source, targetMember, cdataElementAttribute, typeMap, context),
+                _ => throw new XmlException($"Unsupported XML deserialization attribute of type {targetMember.Attribute.GetType().Name}.")
+            };
+
+            // Also returns members that are not present, which are left untouched.
+            if (result != null)
+            {
+                return result;
+            }
+
+            if (SupportsRequiredValues && !RequiredValueFeature.IsValueValid(typeMap.Type, targetMember, null))
+            {
+                throw new XmlException($"The member '{targetMember.Member.Name}' is marked as required on type {targetMember.Member.DeclaringType?.Name} but the value is null in the source.");
+            }
+
+            Type memberType = targetMember.MemberType;
+            return memberType.IsValueType ? Activator.CreateInstance(memberType, true) : null;
+        }
+
+        private object DeserializeValue(XElement source, ISerializableMember memberInfo, XmlAttributeAttribute attributeInfo, ISerializationReflectionMap typeMap, in SerializationContext context)
         {
             XAttribute attribute = source.Attribute(GetElementKey(attributeInfo, memberInfo.Member));
             if (attribute != null)
             {
-                return Serializer.Deserialize(memberInfo.MemberType, attribute.Value, XmlDefinition.AttributeSerializationDefinition);
+                return Serializer.Deserialize(memberInfo.MemberType, attribute.Value, context.WithDefinition(GetXmlDefinition(context).AttributeSerializationDefinition));
             }
 
-            if (SupportsRequiredValues && typeMap.IsMemberRequired(memberInfo.Member, RequiredValueFeature.RequiredValueAttribute))
-            {
-                throw new XmlException($"The member '{memberInfo.Member.Name}' is marked as required on type {memberInfo.Member.DeclaringType?.Name} but is not present in the source.");
-            }
-
-            return SerializationUtilities.GetDefaultValue(memberInfo.MemberType);
+            return HandleMissingMember(memberInfo, typeMap);
         }
 
-        private object Deserialize(XElement source, ISerializableMember memberInfo, XmlElementAttribute elementInfo, ISerializationReflectionMap typeMap)
+        private object DeserializeValue(XElement source, ISerializableMember memberInfo, XmlElementAttribute elementInfo, ISerializationReflectionMap typeMap, in SerializationContext context)
         {
             XElement childElement = source.Element(GetElementKey(elementInfo, memberInfo.Member));
             if (childElement != null)
             {
-                return Serializer.Deserialize(memberInfo.MemberType, childElement, Definition);
+                return Serializer.Deserialize(memberInfo.MemberType, XmlUtilities.GetDeserializableValue(childElement, memberInfo.MemberType), context);
             }
 
-            if (SupportsRequiredValues && typeMap.IsMemberRequired(memberInfo.Member, RequiredValueFeature.RequiredValueAttribute))
-            {
-                throw new XmlException($"The member '{memberInfo.Member.Name}' is marked as required on type {memberInfo.Member.DeclaringType?.Name} but is not present in the source.");
-            }
-
-            return SerializationUtilities.GetDefaultValue(memberInfo.MemberType);
+            return HandleMissingMember(memberInfo, typeMap);
         }
 
-        private object Deserialize(XElement source, ISerializableMember memberInfo, XmlListElementAttribute listElementInfo, ISerializationReflectionMap typeMap)
+        private object DeserializeValue(XElement source, ISerializableMember memberInfo, XmlListElementAttribute listElementInfo, ISerializationReflectionMap typeMap, in SerializationContext context)
         {
             if (!typeof(IList).IsAssignableFrom(memberInfo.MemberType))
             {
@@ -335,28 +387,18 @@ namespace ImpossibleOdds.Xml.Processors
             XElement childElement = source.Element(GetElementKey(listElementInfo, memberInfo.Member));
             if (childElement != null)
             {
-                return Serializer.Deserialize(memberInfo.MemberType, childElement, Definition);
+                return XmlUtilities.IsNil(childElement) ? null : Serializer.Deserialize(memberInfo.MemberType, childElement, context);
             }
 
-            if (SupportsRequiredValues && typeMap.IsMemberRequired(memberInfo.Member, RequiredValueFeature.RequiredValueAttribute))
-            {
-                throw new XmlException($"The member '{memberInfo.Member.Name}' is marked as required on type {memberInfo.Member.DeclaringType?.Name} but is not present in the source.");
-            }
-
-            return SerializationUtilities.GetDefaultValue(memberInfo.MemberType);
+            return HandleMissingMember(memberInfo, typeMap);
         }
 
-        private object Deserialize(XElement source, ISerializableMember memberInfo, XmlCDataAttribute cdataInfo, ISerializationReflectionMap typeMap)
+        private object DeserializeValue(XElement source, ISerializableMember memberInfo, XmlCDataAttribute cdataInfo, ISerializationReflectionMap typeMap, in SerializationContext context)
         {
             XElement childElement = source.Element(GetElementKey(cdataInfo, memberInfo.Member));
             if (childElement == null)
             {
-                if (SupportsRequiredValues && typeMap.IsMemberRequired(memberInfo.Member, RequiredValueFeature.RequiredValueAttribute))
-                {
-                    throw new XmlException($"The member '{memberInfo.Member.Name}' is marked as required on type {memberInfo.Member.DeclaringType?.Name} but is not present in the source.");
-                }
-
-                return SerializationUtilities.GetDefaultValue(memberInfo.MemberType);
+                return HandleMissingMember(memberInfo, typeMap);
             }
 
             // Find the first CDATA node in the child elements. Formatted XML documents may contain whitespace elements before the CDATA section is actually reached.
@@ -364,24 +406,43 @@ namespace ImpossibleOdds.Xml.Processors
             {
                 if (node is XCData cdata)
                 {
-                    return Serializer.Deserialize(memberInfo.MemberType, cdata.Value, XmlDefinition.CDataSerializationDefinition);
+                    return Serializer.Deserialize(memberInfo.MemberType, cdata.Value, context.WithDefinition(GetXmlDefinition(context).CDataSerializationDefinition));
                 }
             }
 
             return SerializationUtilities.GetDefaultValue(memberInfo.MemberType);
         }
 
+        /// <summary>
+        /// Throws when a required member is missing from the source. Otherwise, signals that the member should be left untouched,
+        /// so that deserializing into an existing instance keeps the values not present in the data.
+        /// </summary>
+        private object HandleMissingMember(ISerializableMember memberInfo, ISerializationReflectionMap typeMap)
+        {
+            if (SupportsRequiredValues && typeMap.IsMemberRequired(memberInfo.Member, RequiredValueFeature.RequiredValueAttribute))
+            {
+                throw new XmlException($"The member '{memberInfo.Member.Name}' is marked as required on type {memberInfo.Member.DeclaringType?.Name} but is not present in the source.");
+            }
+
+            return NotPresent;
+        }
+
+        /// <summary>
+        /// The XML definition of the context, which holds the definitions for attributes and CDATA sections.
+        /// </summary>
+        private static IXmlSerializationDefinition GetXmlDefinition(in SerializationContext context)
+        {
+            if (context.Definition is IXmlSerializationDefinition xmlDefinition)
+            {
+                return xmlDefinition;
+            }
+
+            throw new XmlException($"The {nameof(XmlCustomObjectProcessor)} requires a serialization definition that implements {nameof(IXmlSerializationDefinition)}, but got one of type {context.Definition?.GetType().Name ?? "null"}.");
+        }
+
         private static string GetElementKey(AbstractXmlMemberAttribute xmlAttribute, MemberInfo member)
         {
             return !string.IsNullOrWhiteSpace(xmlAttribute.Key) ? xmlAttribute.Key : member.Name;
-        }
-
-        private static XmlTypeAttribute ResolveTypeForSerialization(Type sourceType)
-        {
-            ITypeResolutionParameter[] typeResolveAttributes = SerializationUtilities.GetTypeMap(sourceType).GetTypeResolutionParameters(typeof(XmlTypeAttribute));
-
-            // Find the attribute with the right target.
-            return typeResolveAttributes.Where(tr => tr.Target == sourceType).Cast<XmlTypeAttribute>().FirstOrDefault();
         }
     }
 }

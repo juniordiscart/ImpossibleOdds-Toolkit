@@ -4,49 +4,36 @@ using ImpossibleOdds.ReflectionCaching;
 
 namespace ImpossibleOdds.Serialization.Caching
 {
-	public class SerializableProperty : ISerializableProperty
+	public sealed class SerializableProperty : ISerializableMember
 	{
 		private readonly MethodInfo getMethod;
 		private readonly MethodInfo setMethod;
+		private bool missingAccessorReported = false;
 
 		public SerializableProperty(PropertyInfo property, Attribute serializationAttribute)
 		{
 			property.ThrowIfNull(nameof(property));
 			serializationAttribute.ThrowIfNull(nameof(serializationAttribute));
 
-			// if (!property.CanRead || !property.CanWrite)
-			// {
-			// 	throw new SerializationException("The property {0} declared on type {1} does not implement the required get and set methods.", property.Name, property.DeclaringType.Name);
-			// }
-
 			Property = property;
 			Attribute = serializationAttribute;
-
-			if (property.CanRead)
-			{
-				getMethod = property.GetGetMethod(true);
-			}
-
-			if (property.CanWrite)
-			{
-				setMethod = property.GetSetMethod(true);
-			}
+			getMethod = FindAccessor(property, p => p.GetGetMethod(true));
+			setMethod = FindAccessor(property, p => p.GetSetMethod(true));
 		}
 
-		/// <inheritdoc />
+		/// <summary>
+		/// The property this member pertains to.
+		/// </summary>
 		public PropertyInfo Property { get; }
 
 		/// <inheritdoc />
-		public Type MemberType => Property.PropertyType;
+		public MemberInfo Member => Property;
 
 		/// <inheritdoc />
 		public Attribute Attribute { get; }
 
 		/// <inheritdoc />
-		public Type AttributeType => Attribute.GetType();
-
-		/// <inheritdoc />
-		MemberInfo IMemberAttributePair.Member => Property;
+		public Type MemberType => Property.PropertyType;
 
 		/// <inheritdoc />
 		public object GetValue(object source)
@@ -56,7 +43,7 @@ namespace ImpossibleOdds.Serialization.Caching
 				return getMethod.Invoke(source, null);
 			}
 
-			Log.Warning("No getter has been defined for property {0} of type {1}. The value cannot retrieved. A default value is returned instead.", Property.Name, Property.DeclaringType.Name);
+			ReportMissingAccessor("getter", "The value cannot be retrieved. A default value is returned instead.");
 			return SerializationUtilities.GetDefaultValue(MemberType);
 		}
 
@@ -65,17 +52,52 @@ namespace ImpossibleOdds.Serialization.Caching
 		{
 			if (setMethod != null)
 			{
-				lock (setMethod)
-				{
-					object[] setValueParams = TypeReflectionUtilities.GetParameterInvocationList(1);
-					setValueParams[0] = value;
-					setMethod.Invoke(source, setValueParams);
-					TypeReflectionUtilities.ReturnParameterInvocationList(setValueParams);
-				}
+				setMethod.Invoke(source, new object[] { value });
 			}
 			else
 			{
-				Log.Warning("No setter has been defined for property {0} of type {1}. No value will be set.", Property.Name, Property.DeclaringType.Name);
+				ReportMissingAccessor("setter", "No value will be set.");
+			}
+		}
+
+		/// <summary>
+		/// An overriding property only reports the accessors it overrides itself. The others are searched for on the base types.
+		/// </summary>
+		private static MethodInfo FindAccessor(PropertyInfo property, Func<PropertyInfo, MethodInfo> getAccessor)
+		{
+			MethodInfo accessor = getAccessor(property);
+			if (accessor != null)
+			{
+				return accessor;
+			}
+
+			MethodInfo otherAccessor = property.GetMethod ?? property.SetMethod;
+			if ((otherAccessor == null) || !otherAccessor.IsVirtual)
+			{
+				return null;
+			}
+
+			const BindingFlags bindingFlags = TypeReflectionUtilities.DefaultBindingFlags | BindingFlags.DeclaredOnly;
+			for (Type type = property.DeclaringType.BaseType; type != null; type = type.BaseType)
+			{
+				PropertyInfo baseProperty = type.GetProperty(property.Name, bindingFlags, null, property.PropertyType, Type.EmptyTypes, null);
+				accessor = (baseProperty != null) ? getAccessor(baseProperty) : null;
+				if (accessor != null)
+				{
+					return accessor;
+				}
+			}
+
+			return null;
+		}
+
+		private void ReportMissingAccessor(string accessor, string consequence)
+		{
+			// Only report it once, rather than on each (de)serialization.
+			if (!missingAccessorReported)
+			{
+				missingAccessorReported = true;
+				Log.Warning($"No {accessor} has been defined for property {Property.Name} of type {Property.DeclaringType.Name}. {consequence}");
 			}
 		}
 	}

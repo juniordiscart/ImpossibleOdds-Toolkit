@@ -2,48 +2,51 @@ using System;
 
 namespace ImpossibleOdds.Serialization.Processors
 {
+    /// <summary>
+    /// A (de)serialization processor for Version values. When the serialization definition doesn't support Version values directly,
+    /// they are converted to a string with all the components they define, so that they deserialize to an equal value.
+    /// </summary>
     public class VersionProcessor : ISerializationProcessor, IDeserializationProcessor
     {
-        private int fieldCount = 3;
-        
-        public ISerializationDefinition Definition { get; }
+        /// <inheritdoc />
+        public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
+        {
+            if (!CanSerialize(objectToSerialize, context.Definition))
+            {
+                result = null;
+                return false;
+            }
+
+            result = Serialize(objectToSerialize, context);
+            return true;
+        }
 
         /// <summary>
-        /// When the Version value is converted to a string, the field count determines how many components a version value should have.
+        /// Serialize the object, which this processor accepts.
         /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException">The field count value is expected to be between 0 and 4.</exception>
-        public int FieldCount
+        protected virtual object Serialize(object objectToSerialize, in SerializationContext context)
         {
-            get => fieldCount;
-            set
+            return context.Definition.SupportedTypes.Contains(typeof(Version)) ? objectToSerialize : ((Version)objectToSerialize).ToString();
+        }
+
+        /// <inheritdoc />
+        public bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
+        {
+            if (!CanDeserialize(targetType, dataToDeserialize, context.Definition))
             {
-                if (fieldCount is < 0 or > 4)
-                {
-                    throw new ArgumentOutOfRangeException($"{nameof(FieldCount)} is expected to be between 0 and 4.");
-                }
-
-                fieldCount = value;
+                result = null;
+                return false;
             }
-        }
-        
-        public VersionProcessor(ISerializationDefinition definition)
-        {
-            definition.ThrowIfNull(nameof(definition));
-            Definition = definition;
+
+            result = Deserialize(targetType, dataToDeserialize, context);
+            return true;
         }
 
-        /// <inheritdoc />
-        public virtual object Serialize(object objectToSerialize)
+        /// <summary>
+        /// Deserialize the data to a new instance of the target type, which this processor accepts.
+        /// </summary>
+        protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
         {
-            this.ThrowIfCantSerialize(objectToSerialize);
-            return Definition.SupportedTypes.Contains(typeof(Version)) ? objectToSerialize : ((Version)objectToSerialize).ToString(fieldCount);
-        }
-
-        /// <inheritdoc />
-        public virtual object Deserialize(Type targetType, object dataToDeserialize)
-        {
-            this.ThrowIfCantDeserialize(targetType, dataToDeserialize);
-
             switch (dataToDeserialize)
             {
                 case Version _:
@@ -62,18 +65,25 @@ namespace ImpossibleOdds.Serialization.Processors
             }
         }
 
-        /// <inheritdoc />
-        public virtual bool CanSerialize(object objectToSerialize)
+        /// <summary>
+        /// Does this processor accept the object to serialize?
+        /// </summary>
+        public virtual bool CanSerialize(object objectToSerialize, ISerializationDefinition definition)
         {
+            definition.ThrowIfNull(nameof(definition));
+
             return
                 (objectToSerialize is Version) &&
-                (Definition.SupportedTypes.Contains(typeof(Version)) || Definition.SupportedTypes.Contains(typeof(string)));
+                (definition.SupportedTypes.Contains(typeof(Version)) || definition.SupportedTypes.Contains(typeof(string)));
         }
 
-        /// <inheritdoc />
-        public virtual bool CanDeserialize(Type targetType, object dataToDeserialize)
+        /// <summary>
+        /// Does this processor accept the data to deserialize to the target type?
+        /// </summary>
+        public virtual bool CanDeserialize(Type targetType, object dataToDeserialize, ISerializationDefinition definition)
         {
             targetType.ThrowIfNull(nameof(targetType));
+            definition.ThrowIfNull(nameof(definition));
 
             return
                 (dataToDeserialize != null) &&

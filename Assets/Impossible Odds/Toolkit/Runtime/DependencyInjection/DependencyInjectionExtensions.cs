@@ -16,7 +16,7 @@ namespace ImpossibleOdds.DependencyInjection
 			gameObject.ThrowIfNull(nameof(gameObject));
 			container.ThrowIfNull(nameof(container));
 			IEnumerable<MonoBehaviour> components = includeChildren ? gameObject.GetComponentsInChildren<MonoBehaviour>(true) : gameObject.GetComponents<MonoBehaviour>();
-			DependencyInjector.Inject(container, components);
+			DependencyInjector.InjectAll(container, components);
 		}
 
 		/// <summary>
@@ -33,7 +33,7 @@ namespace ImpossibleOdds.DependencyInjection
 			injectionId.ThrowIfNullOrEmpty(nameof(injectionId));
 
 			IEnumerable<MonoBehaviour> components = includeChildren ? gameObject.GetComponentsInChildren<MonoBehaviour>(true) : gameObject.GetComponents<MonoBehaviour>();
-			DependencyInjector.Inject(container, injectionId, components);
+			DependencyInjector.InjectAll(container, injectionId, components);
 		}
 
 		/// <summary>
@@ -103,7 +103,7 @@ namespace ImpossibleOdds.DependencyInjection
 		{
 			components.ThrowIfNull(nameof(components));
 			container.ThrowIfNull(nameof(container));
-			DependencyInjector.Inject(container, components);
+			DependencyInjector.InjectAll(container, components);
 		}
 
 		/// <summary>
@@ -117,7 +117,7 @@ namespace ImpossibleOdds.DependencyInjection
 			components.ThrowIfNull(nameof(components));
 			container.ThrowIfNull(nameof(container));
 			injectionId.ThrowIfNullOrEmpty(nameof(injectionId));
-			DependencyInjector.Inject(container, injectionId, components);
+			DependencyInjector.InjectAll(container, injectionId, components);
 		}
 
 		/// <summary>
@@ -130,7 +130,13 @@ namespace ImpossibleOdds.DependencyInjection
 		public static TComponent AddComponentAndInject<TComponent>(this GameObject gameObject, IReadOnlyDependencyContainer container)
 		where TComponent : MonoBehaviour
 		{
-			return gameObject.AddComponentAndInject<TComponent>(container, string.Empty);
+			gameObject.ThrowIfNull(nameof(gameObject));
+			container.ThrowIfNull(nameof(container));
+
+			TComponent c = gameObject.AddComponent<TComponent>();
+			c.Inject(container);
+
+			return c;
 		}
 
 		/// <summary>
@@ -147,6 +153,7 @@ namespace ImpossibleOdds.DependencyInjection
 		{
 			gameObject.ThrowIfNull(nameof(gameObject));
 			container.ThrowIfNull(nameof(container));
+			injectionId.ThrowIfNullOrEmpty(nameof(injectionId));
 
 			TComponent c = gameObject.AddComponent<TComponent>();
 			c.Inject(container, injectionId);

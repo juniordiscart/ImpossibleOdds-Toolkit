@@ -23,17 +23,17 @@ namespace ImpossibleOdds.Serialization
         /// </summary>
         /// <param name="baseType">The type from which to start the search to a more defined type.</param>
         /// <param name="sourceData">The data in which to search for the type information.</param>
-        /// <param name="definition">The serialization definition that's used to process keys.</param>
+        /// <param name="context">The context of the (de)serialization, of which the definition is used to process keys. A processor passes on the context it received.</param>
         /// <returns>The most defined type that could be resolved from the data for the base type.</returns>
-        Type FindTypeInSourceData(Type baseType, IDictionary sourceData, ISerializationDefinition definition);
+        Type FindTypeInSourceData(Type baseType, IDictionary sourceData, in SerializationContext context);
 
         /// <summary>
         /// Insert the type data in the serialized data.
         /// </summary>
         /// <param name="sourceType">The type of object that is serialized.</param>
         /// <param name="serializedData">The serialized object data.</param>
-        /// <param name="definition">The serialization definition to process the type key and value into compatible values.</param>
-        void InsertTypeInData(Type sourceType, IDictionary serializedData, ISerializationDefinition definition);
+        /// <param name="context">The context of the (de)serialization, of which the definition is used to process the type key and value into compatible values. A processor passes on the context it received.</param>
+        void InsertTypeInData(Type sourceType, IDictionary serializedData, in SerializationContext context);
 
     }
 }

@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using UnityEditor;
 
 namespace ImpossibleOdds.Settings
 {
@@ -15,15 +14,13 @@ namespace ImpossibleOdds.Settings
 
 		public override string Symbol => XmlUnityTypesAsAttributes;
 
-		public override void DisplayGUI(string searchContext)
+		protected override string ToggleLabel => "Serialize Unity values using XML attributes.";
+
+		protected override string GetDescription(bool isSet)
 		{
-			IsSet = EditorGUILayout.ToggleLeft("Serialize Unity values using XML attributes." + (IsChanged ? "*" : string.Empty), IsSet);
-			EditorGUILayout.HelpBox(
-				IsSet ?
+			return isSet ?
 				"Serialize Unity types by default using XML attributes:\n<position x=\"0\" y=\"2\" z=\"-10\" />" :
-				"Serialize Unity types by default using XML elements:\n<position>\n  <x>0</x>\n  <y>2</y>\n  <z>-10</z>\n</position>",
-				MessageType.None
-			);
+				"Serialize Unity types by default using XML elements:\n<position>\n  <x>0</x>\n  <y>2</y>\n  <z>-10</z>\n</position>";
 		}
 	}
 }

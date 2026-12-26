@@ -16,10 +16,10 @@ namespace ImpossibleOdds.Http
 		private readonly IDeserializationProcessor[] deserializationProcessors;
 
 		/// <inheritdoc />
-		public IEnumerable<ISerializationProcessor> SerializationProcessors => serializationProcessors;
+		public IReadOnlyList<ISerializationProcessor> SerializationProcessors => serializationProcessors;
 
 		/// <inheritdoc />
-		public IEnumerable<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
+		public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
 
 		/// <inheritdoc />
 		public HashSet<Type> SupportedTypes { get; }
@@ -48,19 +48,19 @@ namespace ImpossibleOdds.Http
 
 			List<IProcessor> processors = new List<IProcessor>()
 			{
-				new NullValueProcessor(this),
-				new ExactMatchProcessor(this),
-				new EnumProcessor(this)
+				new NullValueProcessor(),
+				new ExactMatchProcessor(),
+				new EnumProcessor()
 				{
 					AliasFeature = new EnumAliasFeature<HttpEnumStringAttribute, HttpEnumAliasAttribute>()
 				},
-				new PrimitiveTypeProcessor(this),
-				new DateTimeProcessor(this),
-				new VersionProcessor(this),
-				new GuidProcessor(this),
-				new StringProcessor(this),
-				new LookupProcessor(this, lookupConfiguration),
-				new CustomObjectLookupProcessor(this, lookupConfiguration, false)
+				new PrimitiveTypeProcessor(),
+				new DateTimeProcessor(),
+				new VersionProcessor(),
+				new GuidProcessor(),
+				new StringProcessor(),
+				new LookupProcessor(lookupConfiguration),
+				new CustomObjectLookupProcessor(lookupConfiguration, false)
 				{
 					CallbackFeature = new CallBackFeature<OnHttpURLSerializingAttribute, OnHttpURLSerializedAttribute, OnHttpURLDeserializingAttribute, OnHttpURLDeserializedAttribute>(),
 					RequiredValueFeature = new RequiredValueFeature<HttpURLRequiredAttribute>()

@@ -14,52 +14,60 @@ namespace ImpossibleOdds.Addressables
 	public class AssetLoadingHandle<T> : GenericLoadingHandle<T>
 	where T : UnityEngine.Object
 	{
-		/// <inheritdoc />
+		/// <summary>
+		/// Invoked when the handle has finished loading.
+		/// </summary>
 		public new event Action<AssetLoadingHandle<T>> onCompleted;
 
 		/// <summary>
-		/// Load the object using it's asset address.
+		/// Load the object using its asset address.
 		/// </summary>
 		/// <param name="assetAddress">The address of the asset.</param>
 		public AssetLoadingHandle(string assetAddress)
 		: base(Addressables.LoadAssetAsync<T>(assetAddress))
-		{
-			base.onCompleted += OnCompleted;
-		}
+		{ }
 
 		/// <summary>
-		/// Load the object using an asset reference.
+		/// Load the object using an asset reference. The asset is loaded using the reference's runtime key,
+		/// which includes its sub-object, if any.
 		/// </summary>
 		/// <param name="reference">The asset reference.</param>
 		public AssetLoadingHandle(AssetReferenceT<T> reference)
-		: this(reference.AssetGUID)
-		{
-			base.onCompleted += OnCompleted;
-		}
+		: base(LoadFromReference(reference))
+		{ }
 
 		/// <summary>
-		/// Load the object using it's resource location.
+		/// Load the object using its resource location.
 		/// </summary>
 		/// <param name="location">The resource location of the asset.</param>
 		public AssetLoadingHandle(IResourceLocation location)
 		: base(Addressables.LoadAssetAsync<T>(location))
-		{
-			base.onCompleted += OnCompleted;
-		}
+		{ }
 
 		/// <summary>
-		/// Hook this loading handle into an existing/ongoing loading.
+		/// Hook this loading handle into an existing/ongoing loading operation.
+		/// The loading handle takes over ownership of the operation, and releases it when it's disposed of.
 		/// </summary>
 		/// <param name="loadingHandle">The loading handle to hook into.</param>
 		public AssetLoadingHandle(AsyncOperationHandle<T> loadingHandle)
 		: base(loadingHandle)
+		{ }
+
+		/// <inheritdoc />
+		protected override void InvokeCompletedEvents()
 		{
-			base.onCompleted += OnCompleted;
+			base.InvokeCompletedEvents();
+			onCompleted.InvokeIfNotNull(this);
 		}
 
-		private void OnCompleted(IAddressablesLoadingHandle<T> handle)
+		private static AsyncOperationHandle<T> LoadFromReference(AssetReference reference)
 		{
-			onCompleted.InvokeIfNotNull(this);
+			if (reference == null)
+			{
+				throw new ArgumentNullException(nameof(reference));
+			}
+
+			return Addressables.LoadAssetAsync<T>(reference.RuntimeKey);
 		}
 	}
 }

@@ -11,7 +11,7 @@ namespace ImpossibleOdds.Photon.WebRpc
 		{
 			if (!typeof(IWebRpcResponse).IsAssignableFrom(responseType))
 			{
-				throw new WebRpcException("Type {0} does not implement interface {1}.", responseType.Name, nameof(IWebRpcResponse));
+				throw new WebRpcException($"Type {responseType.Name} does not implement interface {nameof(IWebRpcResponse)}.");
 			}
 		}
 	}

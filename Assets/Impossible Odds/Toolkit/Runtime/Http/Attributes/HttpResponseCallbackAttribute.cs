@@ -11,7 +11,7 @@ namespace ImpossibleOdds.Http
 		{
 			if (!typeof(IHttpResponse).IsAssignableFrom(responseType))
 			{
-				throw new HttpException("The type {0} does not implement the {1} interface. This type cannot be used as a response callback type.", responseType.Name, nameof(IHttpResponse));
+				throw new HttpException($"The type {responseType.Name} does not implement the {nameof(IHttpResponse)} interface. This type cannot be used as a response callback type.");
 			}
 		}
 	}

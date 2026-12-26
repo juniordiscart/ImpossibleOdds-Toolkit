@@ -31,17 +31,16 @@
 		{
 			timer = 0f;
 			light.color = activeColor;
-			enabled = true;
 		}
 
 		public void Exit()
 		{
 			timer = 0f;
 			light.color = inactiveColor;
-			enabled = false;
 		}
 
-		public void Update()
+		// Implemented explicitly, so that Unity doesn't call it as well: only the state machine updates the state.
+		void IState.Update()
 		{
 			timer += Time.deltaTime;
 		}
@@ -49,7 +48,6 @@
 		private void Awake()
 		{
 			light.color = inactiveColor;
-			enabled = false;
 		}
 	}
 }

@@ -18,11 +18,6 @@ namespace ImpossibleOdds
         {
         }
 
-        public ImpossibleOddsException(string errMsg, params object[] format)
-            : base(string.Format(errMsg, format))
-        {
-        }
-
         public ImpossibleOddsException(Exception innerException, string errMsg)
             : base(errMsg, innerException)
         {

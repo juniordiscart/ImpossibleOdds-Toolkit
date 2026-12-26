@@ -6,18 +6,12 @@
 	public interface ISerializationProcessor : IProcessor
 	{
 		/// <summary>
-		/// Can this processor serialize the provided object to a data format supported by the serialization definition?
+		/// Serialize the object to a data format supported by the serialization definition, if this processor handles it.
 		/// </summary>
 		/// <param name="objectToSerialize">The object to serialize.</param>
-		/// <returns>True if this processor can accept the data, false otherwise.</returns>
-		bool CanSerialize(object objectToSerialize);
-
-		/// <summary>
-		/// Serialize the provided object, to a result that's supported by the processor's serialization definition.
-		/// Calling this assumes the processor is capable of processing the data to a supported format.
-		/// </summary>
-		/// <param name="objectToSerialize">The object to serialize.</param>
-		/// <returns>The serialized result as supported by the serialization definition.</returns>
-		object Serialize(object objectToSerialize);
+		/// <param name="context">Context of the serialization. Pass it on to the serializer to process nested values.</param>
+		/// <param name="result">The serialized result, if the processor handles the object.</param>
+		/// <returns>True if this processor handled the object, false if the next processor should be tried.</returns>
+		bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result);
 	}
 }

@@ -16,10 +16,14 @@ namespace ImpossibleOdds
 			executeBefore.ThrowIfNull(nameof(executeBefore));
 			foreach (Type type in executeBefore)
 			{
-				type.ThrowIfNull(nameof(type));
+				if (type == null)
+				{
+					throw new ArgumentNullException(nameof(executeBefore), "One of the types is null.");
+				}
+
 				if (!typeof(MonoBehaviour).IsAssignableFrom(type))
 				{
-					throw new ImpossibleOddsException("The type '{0}' is not assignable from a {1}.", type.Name, nameof(MonoBehaviour));
+					throw new ImpossibleOddsException($"The type '{type.Name}' does not derive from {nameof(MonoBehaviour)}.");
 				}
 			}
 

@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using UnityEditor;
 
 namespace ImpossibleOdds.Settings
 {
@@ -15,15 +14,13 @@ namespace ImpossibleOdds.Settings
 
 		public override string Symbol => GlobalDependencyInjectionDisabled;
 
-		public override void DisplayGUI(string searchContext)
+		protected override string ToggleLabel => "Disable automatic injection of the global dependency injection scope.";
+
+		protected override string GetDescription(bool isSet)
 		{
-			IsSet = EditorGUILayout.ToggleLeft("Disable automatic injection of the global dependency injection scope." + (IsChanged ? "*" : string.Empty), IsSet);
-			EditorGUILayout.HelpBox(
-				IsSet ?
+			return isSet ?
 				"The global dependency injection scope will not be injected automatically." :
-				"The global dependency injection scope will be injected for each newly loaded scene.",
-				MessageType.None
-			);
+				"The global dependency injection scope will be injected for each newly loaded scene.";
 		}
 	}
 }

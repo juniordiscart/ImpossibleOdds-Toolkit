@@ -8,9 +8,5 @@
 		public HttpException(string errMsg)
 		: base(errMsg)
 		{ }
-
-		public HttpException(string errMsg, params object[] format)
-		: base(string.Format(errMsg, format))
-		{ }
 	}
 }

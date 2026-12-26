@@ -6,8 +6,8 @@ namespace ImpossibleOdds.Serialization.Processors
 {
 	public class Vector2SequenceProcessor : UnityPrimitiveSequenceProcessor<Vector2>
 	{
-		public Vector2SequenceProcessor(ISerializationDefinition definition, ISequenceSerializationConfiguration configuration)
-		: base(definition, configuration)
+		public Vector2SequenceProcessor(ISequenceSerializationConfiguration configuration)
+		: base(configuration)
 		{ }
 
 		public override int Size => 2;
@@ -19,11 +19,11 @@ namespace ImpossibleOdds.Serialization.Processors
 				Convert.ToSingle(sequenceData[1]));
 		}
 
-		protected override IList Serialize(Vector2 value)
+		protected override IList Serialize(Vector2 value, in SerializationContext context)
 		{
 			IList result = Configuration.CreateSequenceInstance(Size);
-			result.Add(Serializer.Serialize(value.x, Definition));
-			result.Add(Serializer.Serialize(value.y, Definition));
+			result.Add(Serializer.Serialize(value.x, context));
+			result.Add(Serializer.Serialize(value.y, context));
 			return result;
 		}
 	}
@@ -32,17 +32,17 @@ namespace ImpossibleOdds.Serialization.Processors
 	{
 		private static readonly string[] XY = { "x", "y" };
 
-		public Vector2LookupProcessor(ISerializationDefinition definition, ILookupSerializationConfiguration configuration)
-		: base(definition, configuration)
+		public Vector2LookupProcessor(ILookupSerializationConfiguration configuration)
+		: base(configuration)
 		{ }
 
 		public override string[] Keys => XY;
 
-		protected override IDictionary Serialize(Vector2 value)
+		protected override IDictionary Serialize(Vector2 value, in SerializationContext context)
 		{
 			IDictionary result = Configuration.CreateLookupInstance(2);
-			result.Add(Serializer.Serialize(XY[0], Definition), Serializer.Serialize(value.x, Definition));
-			result.Add(Serializer.Serialize(XY[1], Definition), Serializer.Serialize(value.y, Definition));
+			result.Add(Serializer.Serialize(XY[0], context), Serializer.Serialize(value.x, context));
+			result.Add(Serializer.Serialize(XY[1], context), Serializer.Serialize(value.y, context));
 			return result;
 		}
 
@@ -56,8 +56,8 @@ namespace ImpossibleOdds.Serialization.Processors
 
 	public class Vector2Processor : UnityPrimitiveSwitchProcessor<Vector2SequenceProcessor, Vector2LookupProcessor, Vector2>
 	{
-		public Vector2Processor(ISerializationDefinition definition, ISequenceSerializationConfiguration sequenceConfiguration, ILookupSerializationConfiguration lookupConfiguration, PrimitiveProcessingMethod preferredProcessingMethod)
-		: this(new Vector2SequenceProcessor(definition, sequenceConfiguration), new Vector2LookupProcessor(definition, lookupConfiguration), preferredProcessingMethod)
+		public Vector2Processor(ISequenceSerializationConfiguration sequenceConfiguration, ILookupSerializationConfiguration lookupConfiguration, PrimitiveProcessingMethod preferredProcessingMethod)
+		: this(new Vector2SequenceProcessor(sequenceConfiguration), new Vector2LookupProcessor(lookupConfiguration), preferredProcessingMethod)
 		{ }
 
 		public Vector2Processor(Vector2SequenceProcessor sequenceProcessor, Vector2LookupProcessor lookupProcessor, PrimitiveProcessingMethod preferredProcessingMethod)

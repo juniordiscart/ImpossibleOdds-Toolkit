@@ -1,9 +1,10 @@
 ﻿using System;
 using System.Collections;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using ImpossibleOdds.Serialization;
 using ImpossibleOdds.Serialization.Caching;
@@ -17,31 +18,15 @@ namespace ImpossibleOdds.Json
 		private const string TrueStr = "true";
 		private const string FalseStr = "false";
 
+		/// <summary>
+		/// Booleans that are read are returned as these, rather than boxing them again for each value.
+		/// </summary>
+		private static readonly object BoxedTrue = true;
+		private static readonly object BoxedFalse = false;
+
 		private static readonly JsonSerializationDefinition DefaultSerializationDefinition = new JsonSerializationDefinition();
 		private static readonly ILookupSerializationConfiguration DefaultLookupConfiguration = new JsonLookupConfiguration();
 		private static readonly ISequenceSerializationConfiguration DefaultSequenceConfiguration = new JsonSequenceConfiguration();
-		private static readonly Regex NumericalRegex = new Regex(@"^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$");
-		private static readonly char[] NumericalSymbols = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+', 'e', 'E', '.' };
-		private static readonly char[] FloatingPointDefiningSymbols = { 'e', 'E', '.' };
-		private static readonly char[] SequenceFollowupSymbols = { ',', ']' };
-		private static readonly char[] LookupKeyOrCloseSymbols = { '"', '}' };
-		private static readonly char[] LookupNextOrCloseSymbols = { ',', '}' };
-
-		private static SerializationState DefaultSerializationState
-		{
-			get
-			{
-				SerializationState s = new SerializationState
-				{
-					escapeSlashChar = true,
-					compactOutput = true,
-					IndentationLevel = 0,
-					serializationDefinition = DefaultSerializationDefinition,
-
-				};
-				return s;
-			}
-		}
 
 		/// <summary>
 		/// Enable the parallel processing of the default serialization definition being used.
@@ -60,9 +45,7 @@ namespace ImpossibleOdds.Json
 		/// <returns>A JSON representation of the given object.</returns>
 		public static string Serialize(object obj, JsonOptions options = null)
 		{
-			StringBuilder resultStore = new StringBuilder(DefaultResultsCacheCapacity);
-			Serialize(obj, resultStore, options);
-			return resultStore.ToString();
+			return SerializeToString(obj, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -73,9 +56,7 @@ namespace ImpossibleOdds.Json
 		/// <param name="options">Options to modify the string output behaviour.</param>
 		public static void Serialize(object obj, StringBuilder resultStore, JsonOptions options = null)
 		{
-			resultStore.ThrowIfNull(nameof(resultStore));
-			using StringWriter writer = new StringWriter(resultStore);
-			Serialize(obj, writer, options);
+			SerializeToBuilder(obj, resultStore, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -86,16 +67,7 @@ namespace ImpossibleOdds.Json
 		/// <param name="options">Options to modify the string output behaviour.</param>
 		public static void Serialize(object obj, TextWriter writer, JsonOptions options = null)
 		{
-			writer.ThrowIfNull(nameof(writer));
-
-			SerializationState serializationSettings = DefaultSerializationState;
-			if (options != null)
-			{
-				serializationSettings.ApplyOptions(options);
-			}
-
-			serializationSettings.writer = writer;
-			ToJson(obj, serializationSettings);
+			SerializeToWriter(obj, writer, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -105,10 +77,7 @@ namespace ImpossibleOdds.Json
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
 		public static object Deserialize(string jsonStr, JsonOptions options = null)
 		{
-			jsonStr.ThrowIfNull(nameof(jsonStr));
-
-			using StringReader reader = new StringReader(jsonStr);
-			return Deserialize(reader, options);
+			return ReadData(jsonStr, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -118,16 +87,7 @@ namespace ImpossibleOdds.Json
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
 		public static object Deserialize(TextReader jsonReader, JsonOptions options = null)
 		{
-			jsonReader.ThrowIfNull(nameof(jsonReader));
-
-			return FromJson(new DeserializationState()
-				{
-					definition = options?.SerializationDefinition ?? DefaultSerializationDefinition,
-					lookupConfiguration = options?.LookupSerializationConfiguration ?? DefaultLookupConfiguration,
-					sequenceConfiguration = options?.SequenceSerializationConfiguration ?? DefaultSequenceConfiguration,
-					reader = jsonReader,
-					buffer = new StringBuilder(),
-				});
+			return ReadData(jsonReader, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -138,7 +98,7 @@ namespace ImpossibleOdds.Json
 		/// <typeparam name="TTarget">Target type.</typeparam>
 		public static TTarget Deserialize<TTarget>(string jsonStr, JsonOptions options = null)
 		{
-			return (TTarget)Deserialize(typeof(TTarget), jsonStr, options);
+			return (TTarget)ReadAs(typeof(TTarget), jsonStr, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -149,7 +109,7 @@ namespace ImpossibleOdds.Json
 		/// <typeparam name="TTarget">Target type.</typeparam>
 		public static TTarget Deserialize<TTarget>(TextReader jsonReader, JsonOptions options = null)
 		{
-			return (TTarget)Deserialize(typeof(TTarget), jsonReader, options);
+			return (TTarget)ReadAs(typeof(TTarget), jsonReader, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -160,11 +120,7 @@ namespace ImpossibleOdds.Json
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
 		public static object Deserialize(Type targetType, string jsonStr, JsonOptions options = null)
 		{
-			targetType.ThrowIfNull(nameof(targetType));
-			jsonStr.ThrowIfNull(nameof(jsonStr));
-
-			ISerializationDefinition sd = options?.SerializationDefinition ?? DefaultSerializationDefinition;
-			return Serializer.Deserialize(targetType, Deserialize(jsonStr, options), sd);
+			return ReadAs(targetType, jsonStr, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -175,12 +131,7 @@ namespace ImpossibleOdds.Json
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
 		public static object Deserialize(Type targetType, TextReader jsonReader, JsonOptions options = null)
 		{
-			targetType.ThrowIfNull(nameof(targetType));
-			jsonReader.ThrowIfNull(nameof(jsonReader));
-
-			ISerializationDefinition sd = options?.SerializationDefinition ?? DefaultSerializationDefinition;
-			object result = Deserialize(jsonReader, options);
-			return Serializer.Deserialize(targetType, result, sd);
+			return ReadAs(targetType, jsonReader, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -191,11 +142,7 @@ namespace ImpossibleOdds.Json
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
 		public static void Deserialize(object target, string jsonStr, JsonOptions options = null)
 		{
-			target.ThrowIfNull(nameof(target));
-			jsonStr.ThrowIfNull(nameof(jsonStr));
-
-			using StringReader reader = new StringReader(jsonStr);
-			Deserialize(target, reader, options);
+			ReadInto(target, jsonStr, options, CancellationToken.None);
 		}
 
 		/// <summary>
@@ -206,24 +153,7 @@ namespace ImpossibleOdds.Json
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
 		public static void Deserialize(object target, TextReader jsonReader, JsonOptions options = null)
 		{
-			target.ThrowIfNull(nameof(target));
-			jsonReader.ThrowIfNull(nameof(jsonReader));
-
-			ISerializationDefinition definition = options?.SerializationDefinition ?? DefaultSerializationDefinition;
-
-			object result = FromJson(
-				new DeserializationState()
-				{
-					definition = definition,
-					lookupConfiguration =  options?.LookupSerializationConfiguration ?? DefaultLookupConfiguration,
-					sequenceConfiguration = options?.SequenceSerializationConfiguration ?? DefaultSequenceConfiguration,
-					buffer = new StringBuilder(),
-					reader = jsonReader,
-				},
-				DataFilterMode.Filter,
-				SerializationUtilities.GetTypeMap(target.GetType()));
-
-			Serializer.Deserialize(target, result, definition);
+			ReadInto(target, jsonReader, options, CancellationToken.None);
 		}
 
 		#region Async
@@ -232,12 +162,15 @@ namespace ImpossibleOdds.Json
 		/// </summary>
 		/// <param name="obj">Object to serialize.</param>
 		/// <param name="options">Options to modify the string output behaviour.</param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <returns>A JSON representation of the given object.</returns>
-		public static async Task<string> SerializeAsync(object obj, JsonOptions options = null)
+		public static Task<string> SerializeAsync(object obj, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<string> asyncResult = Task.Run(() => Serialize(obj, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => SerializeToString(obj, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -246,9 +179,14 @@ namespace ImpossibleOdds.Json
 		/// <param name="obj">Object to serialize.</param>
 		/// <param name="resultStore">Write cache for the JSON result.</param>
 		/// <param name="options">Options to modify the string output behaviour.</param>
-		public static async Task SerializeAsync(object obj, StringBuilder resultStore, JsonOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task SerializeAsync(object obj, StringBuilder resultStore, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			await Task.Run(() => Serialize(obj, resultStore, options));
+			return Task.Run(() => SerializeToBuilder(obj, resultStore, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -257,9 +195,14 @@ namespace ImpossibleOdds.Json
 		/// <param name="obj">Object to serialize.</param>
 		/// <param name="writer">Write stream for the JSON result.</param>
 		/// <param name="options">Options to modify the string output behaviour.</param>
-		public static async Task SerializeAsync(object obj, TextWriter writer, JsonOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task SerializeAsync(object obj, TextWriter writer, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			await Task.Run(() => Serialize(obj, writer, options));
+			return Task.Run(() => SerializeToWriter(obj, writer, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -267,11 +210,14 @@ namespace ImpossibleOdds.Json
 		/// </summary>
 		/// <param name="jsonStr">JSON representation of an object.</param>
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
-		public static async Task<object> DeserializeAsync(string jsonStr, JsonOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task<object> DeserializeAsync(string jsonStr, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<object> asyncResult = Task.Run(() => Deserialize(jsonStr, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => ReadData(jsonStr, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -279,11 +225,14 @@ namespace ImpossibleOdds.Json
 		/// </summary>
 		/// <param name="jsonReader">JSON representation of an object.</param>
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
-		public static async Task<object> DeserializeAsync(TextReader jsonReader, JsonOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task<object> DeserializeAsync(TextReader jsonReader, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<object> asyncResult = Task.Run(() => Deserialize(jsonReader, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => ReadData(jsonReader, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -291,12 +240,15 @@ namespace ImpossibleOdds.Json
 		/// </summary>
 		/// <param name="jsonStr">JSON representation of an object.</param>
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <typeparam name="TTarget">Target type.</typeparam>
-		public static async Task<TTarget> DeserializeAsync<TTarget>(string jsonStr, JsonOptions options = null)
+		public static Task<TTarget> DeserializeAsync<TTarget>(string jsonStr, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<TTarget> asyncResult = Task.Run(() => Deserialize<TTarget>(jsonStr, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => (TTarget)ReadAs(typeof(TTarget), jsonStr, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -304,12 +256,15 @@ namespace ImpossibleOdds.Json
 		/// </summary>
 		/// <param name="jsonReader">JSON representation of an object.</param>
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
 		/// <typeparam name="TTarget">Target type.</typeparam>
-		public static async Task<TTarget> DeserializeAsync<TTarget>(TextReader jsonReader, JsonOptions options = null)
+		public static Task<TTarget> DeserializeAsync<TTarget>(TextReader jsonReader, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<TTarget> asyncResult = Task.Run(() => Deserialize<TTarget>(jsonReader, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => (TTarget)ReadAs(typeof(TTarget), jsonReader, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -318,11 +273,14 @@ namespace ImpossibleOdds.Json
 		/// <param name="targetType">Target type.</param>
 		/// <param name="jsonStr">JSON representation of an object.</param>
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
-		public static async Task<object> DeserializeAsync(Type targetType, string jsonStr, JsonOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task<object> DeserializeAsync(Type targetType, string jsonStr, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<object> asyncResult = Task.Run(() => Deserialize(targetType, jsonStr, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => ReadAs(targetType, jsonStr, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -331,11 +289,14 @@ namespace ImpossibleOdds.Json
 		/// <param name="targetType">Target type.</param>
 		/// <param name="jsonReader">JSON representation of an object.</param>
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
-		public static async Task<object> DeserializeAsync(Type targetType, TextReader jsonReader, JsonOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task<object> DeserializeAsync(Type targetType, TextReader jsonReader, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			Task<object> asyncResult = Task.Run(() => Deserialize(targetType, jsonReader, options));
-			await asyncResult;
-			return asyncResult.Result;
+			return Task.Run(() => ReadAs(targetType, jsonReader, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -344,9 +305,14 @@ namespace ImpossibleOdds.Json
 		/// <param name="target">Object to which the JSON data is applied to.</param>
 		/// <param name="jsonStr">JSON representation of an object.</param>
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
-		public static async Task DeserializeAsync(object target, string jsonStr, JsonOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task DeserializeAsync(object target, string jsonStr, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			await Task.Run(() => Deserialize(target, jsonStr, options));
+			return Task.Run(() => ReadInto(target, jsonStr, options, cancellationToken), cancellationToken);
 		}
 
 		/// <summary>
@@ -355,16 +321,142 @@ namespace ImpossibleOdds.Json
 		/// <param name="target">Object to which the JSON data is applied to.</param>
 		/// <param name="jsonReader">JSON representation of an object.</param>
 		/// <param name="options">Additional options to customize the deserialization behaviour.</param>
-		public static async Task DeserializeAsync(object target, TextReader jsonReader, JsonOptions options = null)
+		/// <param name="cancellationToken">Stops the work at the next value when cancelled. The returned task is then cancelled.</param>
+		/// <remarks>
+		/// The work runs on a thread pool thread, including any serialization callbacks, so these must not use Unity APIs that only work on the main thread.
+		/// Don't change the objects passed in until the task has completed. Platforms without thread support, such as WebGL, can't run this work in the background.
+		/// </remarks>
+		public static Task DeserializeAsync(object target, TextReader jsonReader, JsonOptions options = null, CancellationToken cancellationToken = default)
 		{
-			await Task.Run(() => Deserialize(target, jsonReader, options));
+			return Task.Run(() => ReadInto(target, jsonReader, options, cancellationToken), cancellationToken);
 		}
 		#endregion
+
+		#region Root
+		/// <summary>
+		/// The context at the root of a (de)serialization, which the serializer and the processors pass on to the values nested in it.
+		/// </summary>
+		private static SerializationContext CreateRootContext(JsonOptions options, CancellationToken cancellationToken)
+		{
+			return new SerializationContext(options?.SerializationDefinition ?? DefaultSerializationDefinition, cancellationToken);
+		}
+
+		private static string SerializeToString(object obj, JsonOptions options, CancellationToken cancellationToken)
+		{
+			StringBuilder resultStore = new StringBuilder(DefaultResultsCacheCapacity);
+			SerializeToBuilder(obj, resultStore, options, cancellationToken);
+			return resultStore.ToString();
+		}
+
+		private static void SerializeToBuilder(object obj, StringBuilder resultStore, JsonOptions options, CancellationToken cancellationToken)
+		{
+			resultStore.ThrowIfNull(nameof(resultStore));
+			using StringWriter writer = new StringWriter(resultStore);
+			SerializeToWriter(obj, writer, options, cancellationToken);
+		}
+
+		private static void SerializeToWriter(object obj, TextWriter writer, JsonOptions options, CancellationToken cancellationToken)
+		{
+			writer.ThrowIfNull(nameof(writer));
+
+			SerializationState state = new SerializationState
+			{
+				escapeSlashChar = true,
+				compactOutput = true,
+				IndentationLevel = 0,
+				maxDepth = JsonOptions.DefaultMaxDepth,
+			};
+
+			if (options != null)
+			{
+				state.ApplyOptions(options);
+			}
+
+			state.context = CreateRootContext(options, cancellationToken);
+			state.writer = writer;
+			ToJson(obj, state);
+		}
+
+		private static object ReadData(string jsonStr, JsonOptions options, CancellationToken cancellationToken)
+		{
+			jsonStr.ThrowIfNull(nameof(jsonStr));
+
+			using StringReader reader = new StringReader(jsonStr);
+			return ReadData(reader, options, cancellationToken);
+		}
+
+		private static object ReadData(TextReader jsonReader, JsonOptions options, CancellationToken cancellationToken)
+		{
+			jsonReader.ThrowIfNull(nameof(jsonReader));
+
+			return ReadDocument(CreateDeserializationState(jsonReader, options, CreateRootContext(options, cancellationToken)));
+		}
+
+		private static object ReadAs(Type targetType, string jsonStr, JsonOptions options, CancellationToken cancellationToken)
+		{
+			targetType.ThrowIfNull(nameof(targetType));
+			jsonStr.ThrowIfNull(nameof(jsonStr));
+
+			using StringReader reader = new StringReader(jsonStr);
+			return ReadAs(targetType, reader, options, cancellationToken);
+		}
+
+		private static object ReadAs(Type targetType, TextReader jsonReader, JsonOptions options, CancellationToken cancellationToken)
+		{
+			targetType.ThrowIfNull(nameof(targetType));
+			jsonReader.ThrowIfNull(nameof(jsonReader));
+
+			SerializationContext context = CreateRootContext(options, cancellationToken);
+			object result = ReadDocument(CreateDeserializationState(jsonReader, options, context));
+			return Serializer.Deserialize(targetType, result, context);
+		}
+
+		private static void ReadInto(object target, string jsonStr, JsonOptions options, CancellationToken cancellationToken)
+		{
+			target.ThrowIfNull(nameof(target));
+			jsonStr.ThrowIfNull(nameof(jsonStr));
+
+			using StringReader reader = new StringReader(jsonStr);
+			ReadInto(target, reader, options, cancellationToken);
+		}
+
+		private static void ReadInto(object target, TextReader jsonReader, JsonOptions options, CancellationToken cancellationToken)
+		{
+			target.ThrowIfNull(nameof(target));
+			jsonReader.ThrowIfNull(nameof(jsonReader));
+
+			// Only custom objects define which members to read. Collections need all of the data.
+			SerializationContext context = CreateRootContext(options, cancellationToken);
+			DeserializationState state = CreateDeserializationState(jsonReader, options, context);
+			object result = (target is IDictionary) || (target is IList) ?
+				ReadDocument(state) :
+				ReadDocument(state, DataFilterMode.Filter, SerializationUtilities.GetTypeMap(target.GetType()));
+
+			Serializer.Deserialize(target, result, context);
+		}
+
+		private static DeserializationState CreateDeserializationState(TextReader jsonReader, JsonOptions options, in SerializationContext context)
+		{
+			return new DeserializationState()
+			{
+				context = context,
+				lookupConfiguration = options?.LookupSerializationConfiguration ?? DefaultLookupConfiguration,
+				sequenceConfiguration = options?.SequenceSerializationConfiguration ?? DefaultSequenceConfiguration,
+				reader = jsonReader,
+				buffer = new StringBuilder(),
+				maxDepth = options?.MaxDepth ?? JsonOptions.DefaultMaxDepth,
+			};
+		}
+		#endregion
+
 
 		#region To Json
 
 		private static void ToJson(object obj, SerializationState writer)
 		{
+			// Stops here when the (de)serialization this call belongs to has been cancelled.
+			writer.context.CancellationToken.ThrowIfCancellationRequested();
+
 			switch (obj)
 			{
 				case null:
@@ -383,11 +475,18 @@ namespace ImpossibleOdds.Json
 				case bool b:
 					writer.Write(b ? TrueStr : FalseStr);
 					break;
+				case double d:
+					writer.Write(FormatDouble(d));
+					break;
+				case float f:
+					writer.Write(FormatFloat(f));
+					break;
 				default:
 				{
+					// JSON numbers are culture invariant, whatever the format provider of the definition.
 					if (obj.GetType().IsPrimitive)
 					{
-						writer.Write(((IConvertible)obj).ToString(writer.serializationDefinition.FormatProvider));
+						writer.Write(((IConvertible)obj).ToString(CultureInfo.InvariantCulture));
 					}
 					else switch (obj)
 					{
@@ -398,18 +497,19 @@ namespace ImpossibleOdds.Json
 							FromSequenceToJson(list, writer);
 							break;
 						default:
+							// If we can't directly process the object, we attempt to deconstruct it to blocks we can handle.
+							object data;
 							try
 							{
-								// If we can't directly process the object, we attempt to deconstruct it to blocks we can handle.
-								object data = Serializer.Serialize(obj, writer.serializationDefinition);
-								ToJson(data, writer);
+								data = Serializer.Serialize(obj, writer.context);
 							}
-							catch (System.Exception e)
+							catch (System.Exception e) when (e is not OperationCanceledException)
 							{
-								Log.Exception(e);
-								throw new JsonException("Unexpected JSON building scenario. Failed to serialize object of type {0}.\n{1} message:\n{2}", obj.GetType().Name, e.GetType().Name, e.Message);
+								// The original exception is kept as the inner exception, so that its stack trace shows where the failure came from.
+								throw new JsonException($"Unexpected JSON building scenario. Failed to serialize object of type {obj.GetType().Name}.\n{e.GetType().Name} message:\n{e.Message}", e);
 							}
 
+							ToJson(data, writer);
 							break;
 					}
 
@@ -420,6 +520,7 @@ namespace ImpossibleOdds.Json
 
 		private static void FromLookupToJson(IDictionary obj, SerializationState writer)
 		{
+			writer.EnterNesting();
 			writer.Write('{');
 			writer.AdvanceLine();
 
@@ -458,25 +559,20 @@ namespace ImpossibleOdds.Json
 
 		private static void FromSequenceToJson(IList obj, SerializationState writer)
 		{
+			writer.EnterNesting();
 			writer.Write('[');
 			writer.AdvanceLine();
 
-			if (obj.Count > 0)
+			// By index, as the enumerator of a list is boxed when accessed through the interface.
+			for (int index = 0; index < obj.Count; ++index)
 			{
-				IEnumerator iterator = obj.GetEnumerator();
-				int count = 0;
-
-				while (iterator.MoveNext())
+				if (index > 0)
 				{
-					if (count > 0)
-					{
-						writer.Write(',');
-						writer.NewLine();
-					}
-
-					++count;
-					ToJson(iterator.Current, writer);
+					writer.Write(',');
+					writer.NewLine();
 				}
+
+				ToJson(obj[index], writer);
 			}
 
 			writer.ReturnLine();
@@ -485,12 +581,69 @@ namespace ImpossibleOdds.Json
 
 		private static void CleanStringToJson(string str, SerializationState writer)
 		{
-			// Regex.Escape is too aggressive in removing characters.
-			// builder.Append(Regex.Escape(str));
-			foreach (char t in str)
+			for (int i = 0; i < str.Length; ++i)
 			{
-				CleanCharToJson(t, writer);
+				char c = str[i];
+				if (char.IsSurrogate(c))
+				{
+					// A surrogate pair is written as is. A lone surrogate can't be encoded as UTF-8, so it is escaped.
+					if (char.IsHighSurrogate(c) && ((i + 1) < str.Length) && char.IsLowSurrogate(str[i + 1]))
+					{
+						writer.Write(c);
+						writer.Write(str[++i]);
+					}
+					else
+					{
+						writer.Write($"\\u{(int)c:X4}");
+					}
+
+					continue;
+				}
+
+				CleanCharToJson(c, writer);
 			}
+		}
+
+		/// <summary>
+		/// Formats the value with the fewest digits that read back to the same value.
+		/// </summary>
+		private static string FormatDouble(double value)
+		{
+			if (double.IsNaN(value) || double.IsInfinity(value))
+			{
+				throw new JsonException($"The value {value.ToString(CultureInfo.InvariantCulture)} can't be represented in JSON.");
+			}
+
+			string text = value.ToString("R", CultureInfo.InvariantCulture);
+
+			// Not every runtime's "R" format reads back to the same value. 17 significant digits always do.
+			if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double check) || (check != value))
+			{
+				text = value.ToString("G17", CultureInfo.InvariantCulture);
+			}
+
+			return text;
+		}
+
+		/// <summary>
+		/// Formats the value with the fewest digits that read back to the same value.
+		/// </summary>
+		private static string FormatFloat(float value)
+		{
+			if (float.IsNaN(value) || float.IsInfinity(value))
+			{
+				throw new JsonException($"The value {value.ToString(CultureInfo.InvariantCulture)} can't be represented in JSON.");
+			}
+
+			string text = value.ToString("R", CultureInfo.InvariantCulture);
+
+			// Not every runtime's "R" format reads back to the same value. 9 significant digits always do.
+			if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float check) || (check != value))
+			{
+				text = value.ToString("G9", CultureInfo.InvariantCulture);
+			}
+
+			return text;
 		}
 
 		// Based on: https://stackoverflow.com/a/17691629
@@ -528,7 +681,7 @@ namespace ImpossibleOdds.Json
 				default:
 					if (('\x00' <= c) && (c <= '\x1f'))
 					{
-						writer.Write($"\\u{((int)c):D4}");
+						writer.Write($"\\u{(int)c:X4}");
 					}
 					else
 					{
@@ -541,345 +694,173 @@ namespace ImpossibleOdds.Json
 		#endregion // To Json
 
 		#region From Json
-		private static object FromJson(DeserializationState dv, DataFilterMode filterMode = DataFilterMode.ProcessAll, ISerializationReflectionMap reflectionMap = null)
+		/// <summary>
+		/// Reads a complete JSON text: a single value, with nothing but whitespace around it.
+		/// </summary>
+		private static object ReadDocument(DeserializationState reader, DataFilterMode filterMode = DataFilterMode.ProcessAll, ISerializationReflectionMap reflectionMap = null)
 		{
-			if (dv.IsDone)
+			SkipWhitespace(reader);
+			if (reader.reader.Peek() < 0)
 			{
-				return null;
+				throw new JsonException("The JSON data is empty. Expected a value.");
 			}
 
-			ReadWhitespace(dv);
+			object result = FromJson(reader, filterMode, reflectionMap);
 
-			// If, after only reading whitespace, and the reader is already done, then nothing valid was found.
-			if (dv.IsDone)
+			SkipWhitespace(reader);
+			int next = reader.reader.Peek();
+			if (next >= 0)
 			{
-				return null;
+				throw new JsonException($"Unexpected character {DescribeCharacter(next)} after the end of the JSON value.");
 			}
 
-			switch (dv.Peek)
+			return result;
+		}
+
+		private static object FromJson(DeserializationState reader, DataFilterMode filterMode = DataFilterMode.ProcessAll, ISerializationReflectionMap reflectionMap = null)
+		{
+			// Stops here when the (de)serialization this call belongs to has been cancelled.
+			reader.context.CancellationToken.ThrowIfCancellationRequested();
+
+			SkipWhitespace(reader);
+			int next = reader.reader.Peek();
+			switch (next)
 			{
-				case 'n':   // Null
-					ReadValueOrDie(dv, NullStr);
+				case 'n':
+					ReadLiteral(reader, NullStr);
 					return null;
-				case 't':   // True
-					ReadValueOrDie(dv, TrueStr);
-					return true;
-				case 'f':   // False
-					ReadValueOrDie(dv, FalseStr);
-					return false;
-				case '"':   // String
-					switch (filterMode)
+				case 't':
+					ReadLiteral(reader, TrueStr);
+					return BoxedTrue;
+				case 'f':
+					ReadLiteral(reader, FalseStr);
+					return BoxedFalse;
+				case '"':
+					if (filterMode == DataFilterMode.Skip)
 					{
-						case DataFilterMode.Skip:
-							SkipString(dv);
-							return null;
-						default:
-							return ReadString(dv);
+						SkipString(reader);
+						return null;
 					}
-				case '{':   // Object
-					switch(filterMode)
+
+					return ReadString(reader);
+				case '{':
+					return ReadLookup(EnterNesting(reader), filterMode, reflectionMap);
+				case '[':
+					return ReadSequence(EnterNesting(reader), filterMode, reflectionMap);
+				case '-':
+				case >= '0' and <= '9':
+					if (filterMode == DataFilterMode.Skip)
 					{
-						case DataFilterMode.ProcessAll:
-							return ProcessLookup(dv);
-						case DataFilterMode.Filter:
-							return FilterLookup(dv, reflectionMap);
-						case DataFilterMode.Skip:
-							SkipLookup(dv);
-							return null;
-						default:
-							return ProcessLookup(dv);
+						SkipNumber(reader);
+						return null;
 					}
-				case '[':   // Array
-					switch(filterMode)
-					{
-						case DataFilterMode.ProcessAll:
-							return ProcessSequence(dv);
-						case DataFilterMode.Filter:
-							return FilterSequence(dv, reflectionMap);
-						case DataFilterMode.Skip:
-							SkipSequence(dv);
-							return null;
-						default:
-							return ProcessSequence(dv);
-					}
-				default:    // Numerical, or unexpected
-					if (char.IsDigit(dv.Peek) || Equals(dv.Peek, '-'))
-					{
-						switch(filterMode)
-						{
-							case DataFilterMode.Skip:
-								SkipNumber(dv);
-								return null;
-							default:
-								return ReadNumber(dv);
-						}
-					}
-					else
-					{
-						throw new JsonException("Unexpected symbol '{0}'.", dv.Peek);
-					}
+
+					return ReadNumber(reader);
+				default:
+					throw UnexpectedCharacter(next, "a value");
 			}
 		}
 
-		private static string ReadString(DeserializationState reader)
+		/// <summary>
+		/// Reads a JSON object. Depending on the filter mode, all members are read, only those that the reflection map defines, or none at all.
+		/// </summary>
+		private static IDictionary ReadLookup(DeserializationState reader, DataFilterMode filterMode, ISerializationReflectionMap reflectionMap)
 		{
-			if (!Equals(reader.Peek, '"'))
+			IDictionary lookup = null;
+			ISerializableMember[] members = null;
+
+			if (filterMode != DataFilterMode.Skip)
 			{
-				throw new JsonException("Expected the '\"'-token to read a string value.");
+				if (reader.lookupConfiguration is null)
+				{
+					throw new JsonException("The JSON data contains a JSON-object, but no lookup configuration has been provided.");
+				}
+
+				lookup = reader.lookupConfiguration.CreateLookupInstance(0);
 			}
 
-			reader.buffer.Clear();
-			_ = reader.Read;    // Skip the first '"' character.
-
-			do
+			if (filterMode == DataFilterMode.Filter)
 			{
-				// Read until the next '"' character.
-				while (!reader.IsDone && !Equals(reader.Peek, '"'))
-				{
-					reader.buffer.Append(reader.Read);
-				}
-
-				if (reader.IsDone)
-				{
-					throw new JsonException("Unexpected end of string. Incomplete string token: '{0}'.", reader.buffer.ToString());
-				}
-
-				bool isEscaped = IsCharacterEscaped(reader);
-				if (isEscaped && Equals(reader.Peek, '"'))
-				{
-					reader.buffer.Append(reader.Read);
-				}
-				else if (!isEscaped)
-				{
-					break;
-				}
-			}
-			while (!reader.IsDone);
-
-			// Read the value from the buffer.
-			string value = reader.buffer.ToString();
-			reader.buffer.Clear();
-			_ = reader.Read;    // Read the final '"'-character.
-
-			// Unescape the result.
-			return Regex.Unescape(value);
-		}
-
-		private static void SkipString(DeserializationState reader)
-		{
-			if (!Equals(reader.Peek, '"'))
-			{
-				throw new JsonException("Expected the '\"'-token to read a string value.");
+				reflectionMap.ThrowIfNull(nameof(reflectionMap));
+				members = reflectionMap.GetUniqueSerializableMembers(reader.lookupConfiguration.MemberAttribute);
 			}
 
-			reader.buffer.Clear();
-			_ = reader.Read;    // Skip the first '"' character.
-
-			do
+			ExpectCharacter(reader, '{');
+			SkipWhitespace(reader);
+			if (TryReadCharacter(reader, '}'))
 			{
-				// Read until the next '"' character.
-				while (!reader.IsDone && !Equals(reader.Peek, '"'))
-				{
-					_ = reader.Read;
-				}
-
-				if (reader.IsDone)
-				{
-					throw new JsonException("Unexpected end of string. Incomplete string token: '{0}'.", reader.buffer.ToString());
-				}
-
-				bool isEscaped = IsCharacterEscaped(reader);
-				if (isEscaped && Equals(reader.Peek, '"'))
-				{
-					_ = reader.Read;
-				}
-				else if (!isEscaped)
-				{
-					break;
-				}
-			}
-			while (!reader.IsDone);
-		}
-
-		private static object ReadNumber(DeserializationState reader)
-		{
-			ReadUntil(reader, NumericalSymbols);
-			reader.buffer.Clear();
-
-			bool isFloatingPoint = false;
-			while (!reader.IsDone && IsCharacterValid(NumericalSymbols, reader.Peek))
-			{
-				if (IsCharacterValid(FloatingPointDefiningSymbols, reader.Peek))
-				{
-					isFloatingPoint = true;
-				}
-
-				reader.buffer.Append(reader.Read);
+				return lookup;
 			}
 
-			string numberStr = reader.buffer.ToString();
-			reader.buffer.Clear();
-
-			if (!NumericalRegex.IsMatch(numberStr))
+			while (true)
 			{
-				throw new JsonException("The string value '{0}' does not match the JSON-defined numerical pattern.", numberStr);
-			}
-
-			if (isFloatingPoint)
-			{
-				double value = double.Parse(numberStr, reader.definition.FormatProvider);
-				return ((value < float.MaxValue) && (value > float.MinValue)) ? (float)value : value;
-			}
-			else
-			{
-				long value = long.Parse(numberStr, reader.definition.FormatProvider);
-				return ((value < int.MaxValue) && (value > int.MinValue)) ? (int)value : value;
-			}
-		}
-
-		private static void SkipNumber(DeserializationState reader)
-		{
-			ReadUntil(reader, NumericalSymbols);
-			reader.buffer.Clear();
-
-			while (!reader.IsDone && IsCharacterValid(NumericalSymbols, reader.Peek))
-			{
-				_ = reader.Read;
-			}
-		}
-
-		private static IDictionary ProcessLookup(DeserializationState reader)
-		{
-			if (reader.lookupConfiguration is null)
-			{
-				throw new JsonException("The JSON data contains a JSON-object, but no lookup configuration has been provided.");
-			}
-
-			IDictionary lookup = reader.lookupConfiguration.CreateLookupInstance(0);
-
-			_ = ReadUntil(reader, '{').Read; // Skip over the '{' character.
-
-			while (!reader.IsDone)
-			{
-				ReadUntil(reader, LookupKeyOrCloseSymbols);
-				if (Equals(reader.Peek, '}'))
+				SkipWhitespace(reader);
+				if (reader.reader.Peek() != '"')
 				{
-					break;
+					throw UnexpectedCharacter(reader.reader.Peek(), "a string as the key of an object member");
 				}
 
-				if (!Equals(reader.Peek, '"'))
+				string key = null;
+				if (filterMode == DataFilterMode.Skip)
 				{
-					throw new JsonException("Unexpected '{0}' character. Expected a string-token.", reader.Peek);
-				}
-
-				string key = ReadString(reader);
-				_ = ReadUntil(reader, ':').Read; // Step over the ':' character.
-				object value = FromJson(reader);
-
-				if (lookup != null)
-				{
-					if (lookup.Contains(key))
-					{
-						throw new JsonException("The key '{0}' is present multiple times in the JSON object.", key);
-					}
-
-					lookup.Add(key, value);
-				}
-
-				ReadUntil(reader, LookupNextOrCloseSymbols);
-
-				if (Equals(reader.Peek, ','))
-				{
-					_ = reader.Read;    // Step over the ',' character.
-					ReadUntil(reader, '"');  // We expect an object key next, so advance to the '"' character.
-				}
-				else if (Equals(reader.Peek, '}'))
-				{
-					break;
-				}
-			}
-
-			_ = reader.Read;    // Step over the closing '}' character.
-			return lookup;
-		}
-
-		private static IDictionary FilterLookup(DeserializationState reader, ISerializationReflectionMap reflectionMap)
-		{
-			if (reader.lookupConfiguration is null)
-			{
-				throw new JsonException("The JSON data contains a JSON-object, but no lookup configuration has been provided.");
-			}
-
-			reflectionMap.ThrowIfNull(nameof(reflectionMap));
-			ISerializableMember[] members = reflectionMap.GetUniqueSerializableMembers(reader.lookupConfiguration.MemberAttribute);
-
-			IDictionary lookup = reader.lookupConfiguration.CreateLookupInstance(0);
-			_ = ReadUntil(reader, '{').Read;    // Skip over the '{' character.
-
-			while (!reader.IsDone)
-			{
-				ReadUntil(reader, LookupKeyOrCloseSymbols);
-				if (Equals(reader.Peek, '}'))
-				{
-					break;
-				}
-
-				if (!Equals(reader.Peek, '"'))
-				{
-					throw new JsonException("Unexpected '{0}' character. Expected a string-token.", reader.Peek);
-				}
-
-				string key = ReadString(reader);
-				if (lookup.Contains(key))
-				{
-					throw new JsonException("The key '{0}' is present multiple times in the JSON object.", key);
-				}
-
-				_ = ReadUntil(reader, ':').Read; // Step over the ':' character.
-
-				// If the member key exists, then the value should be processed and added. Otherwise, the value can be skipped.
-				if (MemberKeyExists(members, key))
-				{
-					lookup.Add(key, FromJson(reader, DataFilterMode.ProcessAll));
+					SkipString(reader);
 				}
 				else
 				{
-					FromJson(reader, DataFilterMode.Skip);
+					key = ReadString(reader);
 				}
 
-				ReadUntil(reader, LookupNextOrCloseSymbols);
+				SkipWhitespace(reader);
+				ExpectCharacter(reader, ':');
 
-				if (Equals(reader.Peek, ','))
+				switch (filterMode)
 				{
-					_ = reader.Read;    // Step over the ',' character.
-					ReadUntil(reader, '"');  // We expect an object key next, so advance to the '"' character.
+					case DataFilterMode.Skip:
+						FromJson(reader, DataFilterMode.Skip);
+						break;
+					case DataFilterMode.Filter when !MemberKeyExists(members, key):
+						// Members the target doesn't define are skipped, rather than read.
+						FromJson(reader, DataFilterMode.Skip);
+						break;
+					default:
+						if (lookup.Contains(key))
+						{
+							throw new JsonException($"The key '{key}' is present multiple times in the JSON object.");
+						}
+
+						lookup.Add(key, FromJson(reader));
+						break;
 				}
-				else if (Equals(reader.Peek, '}'))
+
+				SkipWhitespace(reader);
+				int next = reader.reader.Read();
+				if (next == '}')
 				{
-					break;
+					return lookup;
+				}
+
+				if (next != ',')
+				{
+					throw UnexpectedCharacter(next, "',' or '}' after an object member");
 				}
 			}
 
-			_ = reader.Read;    // Step over the closing '}' character.
-			return lookup;
-
-			bool MemberKeyExists(ISerializableMember[] _members, string key)
+			bool MemberKeyExists(ISerializableMember[] lookupMembers, string memberKey)
 			{
-				foreach(ISerializableMember member in _members)
+				foreach (ISerializableMember member in lookupMembers)
 				{
-					if ((!(member.Attribute is ILookupParameter lookupParameter)))
+					if (!(member.Attribute is ILookupParameter lookupParameter))
 					{
 						continue;
 					}
 
-					string memberKey = lookupParameter.Key as string;
-
-					if (memberKey.IsNullOrEmpty())
+					string definedKey = lookupParameter.Key as string;
+					if (definedKey.IsNullOrEmpty())
 					{
-						memberKey = member.Member.Name;
+						definedKey = member.Member.Name;
 					}
 
-					if (string.Equals(key, memberKey))
+					if (string.Equals(memberKey, definedKey))
 					{
 						return true;
 					}
@@ -889,258 +870,348 @@ namespace ImpossibleOdds.Json
 			}
 		}
 
-		private static void SkipLookup(DeserializationState reader)
+		/// <summary>
+		/// Reads a JSON array. Depending on the filter mode, all elements are read, only those up to the highest index that the reflection map defines, or none at all.
+		/// </summary>
+		private static IList ReadSequence(DeserializationState reader, DataFilterMode filterMode, ISerializationReflectionMap reflectionMap)
 		{
-			_ = ReadUntil(reader, '{').Read; // Skip over the '{' character.
+			IList sequence = null;
+			int maxIndex = int.MaxValue;
 
-			while (!reader.IsDone)
+			if (filterMode != DataFilterMode.Skip)
 			{
-				ReadUntil(reader, LookupKeyOrCloseSymbols);
-				if (Equals(reader.Peek, '}'))
+				if (reader.sequenceConfiguration is null)
 				{
-					break;
+					throw new JsonException("The JSON data contains a JSON-array, but no sequence configuration has been provided.");
 				}
 
-				if (!Equals(reader.Peek, '"'))
-				{
-					throw new JsonException("Unexpected '{0}' character. Expected a string-token.", reader.Peek);
-				}
-
-				SkipString(reader);	// Read and skip the key.
-				_ = ReadUntil(reader, ':').Read; // Step over the ':' character.
-				FromJson(reader, DataFilterMode.Skip); // Read and skip the value.
-
-				ReadUntil(reader, LookupNextOrCloseSymbols);
-				if (Equals(reader.Peek, ','))
-				{
-					_ = reader.Read;    // Step over the ',' character.
-					ReadUntil(reader, '"');  // We expect an object key next, so advance to the '"' character.
-				}
-				else if (Equals(reader.Peek, '}'))
-				{
-					break;
-				}
+				sequence = reader.sequenceConfiguration.CreateSequenceInstance(0);
 			}
 
-			_ = reader.Read;    // Step over the closing '}' character.
-		}
-
-		private static IList ProcessSequence(DeserializationState reader)
-		{
-			if (reader.sequenceConfiguration is null)
+			if (filterMode == DataFilterMode.Filter)
 			{
-				throw new JsonException("The JSON data contains a JSON-array, but no sequence configuration has been provided.");
+				reflectionMap.ThrowIfNull(nameof(reflectionMap));
+				maxIndex = reflectionMap
+					.GetUniqueSerializableMembers(reader.sequenceConfiguration.MemberAttribute)
+					.Where(m => m.Attribute is ISequenceParameter)
+					.Select(m => ((ISequenceParameter)m.Attribute).Index)
+					.DefaultIfEmpty(-1)
+					.Max();
 			}
 
-			IList sequence = reader.sequenceConfiguration.CreateSequenceInstance(0);
-			_ = ReadUntil(reader, '[').Read; // Skip over the starting '[' character.
-
-			while (!reader.IsDone)
+			ExpectCharacter(reader, '[');
+			SkipWhitespace(reader);
+			if (TryReadCharacter(reader, ']'))
 			{
-				ReadWhitespace(reader);
-				if (Equals(reader.Peek, ']'))
-				{
-					break;  // End of sequence reached.
-				}
-
-				if (Equals(reader.Peek, ','))
-				{
-					throw new JsonException("Unexpected ',' character.");
-				}
-
-				sequence.Add(FromJson(reader));
-
-				ReadUntil(reader, SequenceFollowupSymbols);
-				if (Equals(reader.Peek, ','))
-				{
-					_ = reader.Read;    // Skip the over ',' character.
-				}
-				else if (Equals(reader.Peek, ']'))
-				{
-					break;  // End of sequence reached.
-				}
+				return sequence;
 			}
 
-			_ = reader.Read;    // Skip over the closing ']' character.
-			return sequence;
-		}
-
-		private static IList FilterSequence(DeserializationState reader, ISerializationReflectionMap reflectionMap)
-		{
-			if (reader.sequenceConfiguration is null)
+			for (int index = 0; ; ++index)
 			{
-				throw new JsonException("The JSON data contains a JSON-array, but no sequence configuration has been provided.");
-			}
-
-			reflectionMap.ThrowIfNull(nameof(reflectionMap));
-
-			IList sequence = reader.sequenceConfiguration.CreateSequenceInstance(0);
-			_ = ReadUntil(reader, '[').Read; // Skip over the starting '[' character.
-
-			ISerializableMember[] members = reflectionMap.GetUniqueSerializableMembers(reader.sequenceConfiguration.MemberAttribute);
-			int maxIndex = members.Where(m => m.Attribute is ISequenceParameter).Max(m => ((ISequenceParameter)m.Attribute).Index);
-
-			int currentIndex = 0;
-			while (!reader.IsDone)
-			{
-				ReadWhitespace(reader);
-				if (Equals(reader.Peek, ']'))
-				{
-					break;  // End of sequence reached.
-				}
-
-				if (Equals(reader.Peek, ','))
-				{
-					throw new JsonException("Unexpected ',' character.");
-				}
-
-				if (currentIndex <= maxIndex)
-				{
-					sequence.Add(FromJson(reader));
-				}
-				else
+				if ((filterMode == DataFilterMode.Skip) || (index > maxIndex))
 				{
 					FromJson(reader, DataFilterMode.Skip);
 				}
-
-				ReadUntil(reader, SequenceFollowupSymbols);
-
-				if (Equals(reader.Peek, ','))
-				{
-					_ = reader.Read;    // Skip the over ',' character.
-				}
-				else if (Equals(reader.Peek, ']'))
-				{
-					break;  // End of sequence reached.
-				}
-
-				currentIndex++;
-			}
-
-			_ = reader.Read;    // Skip over the closing ']' character.
-			return sequence;
-		}
-
-		private static void SkipSequence(DeserializationState reader)
-		{
-			_ = ReadUntil(reader, '[').Read; // Skip over the starting '[' character.
-
-			while (!reader.IsDone)
-			{
-				ReadWhitespace(reader);
-				if (Equals(reader.Peek, ']'))
-				{
-					break;  // End of sequence reached.
-				}
-
-				if (Equals(reader.Peek, ','))
-				{
-					throw new JsonException("Unexpected ',' character.");
-				}
-
-				FromJson(reader, DataFilterMode.Skip);
-				ReadUntil(reader, SequenceFollowupSymbols);
-
-				if (Equals(reader.Peek, ','))
-				{
-					_ = reader.Read;    // Skip the over ',' character.
-				}
-				else if (Equals(reader.Peek, ']'))
-				{
-					break;  // End of sequence reached.
-				}
-			}
-
-			_ = reader.Read;    // Skip over the closing ']' character.
-		}
-
-		private static void ReadWhitespace(DeserializationState reader)
-		{
-			// While there's data to be read and the character is considered a whitespace character, advance the cursor.
-			while (!reader.IsDone && char.IsWhiteSpace(reader.Peek))
-			{
-				_ = reader.Read;
-			}
-		}
-
-		private static DeserializationState ReadUntil(DeserializationState reader, char c)
-		{
-			while (!reader.IsDone)
-			{
-				if (reader.Peek == c)
-				{
-					return reader;
-				}
-
-				_ = reader.Read;
-			}
-
-			throw new JsonException("Failed to find required '{0}' character.", c);
-		}
-
-		private static DeserializationState ReadUntil(DeserializationState reader, char[] cs)
-		{
-			while (!reader.IsDone)
-			{
-				if (IsCharacterValid(cs, reader.Peek))
-				{
-					return reader;
-				}
-
-				_ = reader.Read;
-			}
-
-			string errMsg = "Failed to find any of the following required characters: ";
-			for (int i = 0; i < cs.Length; ++i)
-			{
-				errMsg += "'" + cs[i] + "'";
-				errMsg += (i < (cs.Length - 1)) ? ", " : ".";
-			}
-
-			throw new JsonException(errMsg);
-		}
-
-		/// <summary>
-		/// Checks whether the last characters in the buffer form an even or uneven set of '\' characters.
-		/// An even count of '\' characters denotes the next character is not escaped. Uneven means it is escaped.
-		/// </summary>
-		private static bool IsCharacterEscaped(DeserializationState reader)
-		{
-			int escapeCount = 0;
-			for (int i = (reader.buffer.Length - 1); i >= 0; --i)
-			{
-				if (Equals(reader.buffer[i], '\\'))
-				{
-					escapeCount++;
-				}
 				else
 				{
-					break;
+					sequence.Add(FromJson(reader));
+				}
+
+				SkipWhitespace(reader);
+				int next = reader.reader.Read();
+				if (next == ']')
+				{
+					return sequence;
+				}
+
+				if (next != ',')
+				{
+					throw UnexpectedCharacter(next, "',' or ']' after an array element");
 				}
 			}
+		}
 
-			return (escapeCount % 2) == 1;
+		private static string ReadString(DeserializationState reader)
+		{
+			reader.buffer.Clear();
+			ReadStringContent(reader, reader.buffer);
+			string value = reader.buffer.ToString();
+			reader.buffer.Clear();
+			return value;
+		}
+
+		private static void SkipString(DeserializationState reader)
+		{
+			ReadStringContent(reader, null);
 		}
 
 		/// <summary>
-		/// Reads the value from the reader. If it doesn't match the expected value, an exception is thrown.
+		/// Reads a string token, and appends its unescaped characters to the buffer, if one is given.
+		/// A skipped string is checked just as strictly, so that its end is always found correctly.
 		/// </summary>
-		private static void ReadValueOrDie(DeserializationState reader, string expectedValue)
+		private static void ReadStringContent(DeserializationState reader, StringBuilder buffer)
 		{
-			foreach (char c in expectedValue)
-			{
-				if (reader.Peek != c)
-				{
-					throw new JsonException("Unexpected string value. Expected to read '{0}'.", expectedValue);
-				}
+			TextReader textReader = reader.reader;
+			ExpectCharacter(reader, '"');
 
-				_ = reader.Read;
+			while (true)
+			{
+				int c = textReader.Read();
+				switch (c)
+				{
+					case '"':
+						return;
+					case '\\':
+					{
+						int escaped = textReader.Read();
+						char unescaped = escaped switch
+						{
+							'"' => '"',
+							'\\' => '\\',
+							'/' => '/',
+							'b' => '\b',
+							'f' => '\f',
+							'n' => '\n',
+							'r' => '\r',
+							't' => '\t',
+							'u' => ReadHexCharacter(textReader),
+							-1 => throw new JsonException("Unexpected end of the JSON data in a string."),
+							_ => throw new JsonException($"Invalid escape sequence '\\{(char)escaped}' in a string.")
+						};
+
+						buffer?.Append(unescaped);
+						break;
+					}
+					case -1:
+						throw new JsonException("Unexpected end of the JSON data in a string.");
+					case < 0x20:
+						throw new JsonException($"Unescaped control character U+{c:X4} in a string. Control characters must be escaped.");
+					default:
+						buffer?.Append((char)c);
+						break;
+				}
 			}
 		}
 
-		private static bool IsCharacterValid(char[] characters, char character)
+		/// <summary>
+		/// Reads the four hexadecimal digits of a \u escape sequence.
+		/// </summary>
+		private static char ReadHexCharacter(TextReader textReader)
 		{
-			return Array.Exists(characters, c => c == character);
+			int value = 0;
+			for (int i = 0; i < 4; ++i)
+			{
+				int c = textReader.Read();
+				int digit = c switch
+				{
+					>= '0' and <= '9' => c - '0',
+					>= 'a' and <= 'f' => c - 'a' + 10,
+					>= 'A' and <= 'F' => c - 'A' + 10,
+					_ => throw new JsonException("Invalid \\u escape sequence in a string. Expected four hexadecimal digits.")
+				};
+
+				value = (value << 4) | digit;
+			}
+
+			return (char)value;
+		}
+
+		/// <summary>
+		/// Reads a number. Integers become an int, long or ulong, whichever is the smallest to hold them,
+		/// and numbers with a fraction or exponent, or that are too large for a ulong, become a double.
+		/// </summary>
+		private static object ReadNumber(DeserializationState reader)
+		{
+			reader.buffer.Clear();
+			bool isFloatingPoint = ReadNumberToken(reader.reader, reader.buffer);
+			string token = reader.buffer.ToString();
+			reader.buffer.Clear();
+
+			if (!isFloatingPoint)
+			{
+				if (long.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long longValue))
+				{
+					return ((longValue >= int.MinValue) && (longValue <= int.MaxValue)) ? (object)(int)longValue : longValue;
+				}
+
+				if (ulong.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out ulong ulongValue))
+				{
+					return ulongValue;
+				}
+			}
+
+			double value;
+			try
+			{
+				value = double.Parse(token, NumberStyles.Float, CultureInfo.InvariantCulture);
+			}
+			catch (OverflowException)
+			{
+				throw new JsonException($"The number {token} is outside the range of a double.");
+			}
+
+			if (double.IsInfinity(value))
+			{
+				throw new JsonException($"The number {token} is outside the range of a double.");
+			}
+
+			return value;
+		}
+
+		private static void SkipNumber(DeserializationState reader)
+		{
+			ReadNumberToken(reader.reader, null);
+		}
+
+		/// <summary>
+		/// Reads a number token following the JSON grammar: -? (0 | [1-9][0-9]*) (.[0-9]+)? ([eE][+-]?[0-9]+)?
+		/// The characters are appended to the buffer, if one is given.
+		/// </summary>
+		/// <returns>True if the number has a fraction or exponent.</returns>
+		private static bool ReadNumberToken(TextReader textReader, StringBuilder buffer)
+		{
+			bool isFloatingPoint = false;
+
+			if (textReader.Peek() == '-')
+			{
+				ReadInto(textReader, buffer);
+			}
+
+			// A leading zero can't be followed by more digits.
+			if (textReader.Peek() == '0')
+			{
+				ReadInto(textReader, buffer);
+			}
+			else
+			{
+				ReadDigits(textReader, buffer);
+			}
+
+			if (textReader.Peek() == '.')
+			{
+				isFloatingPoint = true;
+				ReadInto(textReader, buffer);
+				ReadDigits(textReader, buffer);
+			}
+
+			if (textReader.Peek() is 'e' or 'E')
+			{
+				isFloatingPoint = true;
+				ReadInto(textReader, buffer);
+				if (textReader.Peek() is '+' or '-')
+				{
+					ReadInto(textReader, buffer);
+				}
+
+				ReadDigits(textReader, buffer);
+			}
+
+			return isFloatingPoint;
+		}
+
+		/// <summary>
+		/// Reads a single character, and appends it to the buffer, if one is given.
+		/// The character is read either way, also when only skipping the data.
+		/// </summary>
+		private static void ReadInto(TextReader textReader, StringBuilder buffer)
+		{
+			char c = (char)textReader.Read();
+			buffer?.Append(c);
+		}
+
+		/// <summary>
+		/// Reads one or more decimal digits.
+		/// </summary>
+		private static void ReadDigits(TextReader textReader, StringBuilder buffer)
+		{
+			if (!IsDigit(textReader.Peek()))
+			{
+				throw UnexpectedCharacter(textReader.Peek(), "a digit in the number");
+			}
+
+			while (IsDigit(textReader.Peek()))
+			{
+				char digit = (char)textReader.Read();
+				buffer?.Append(digit);
+			}
+		}
+
+		private static bool IsDigit(int c)
+		{
+			return (c >= '0') && (c <= '9');
+		}
+
+		/// <summary>
+		/// Skips the whitespace that JSON allows between tokens: spaces, tabs, line feeds and carriage returns.
+		/// </summary>
+		private static void SkipWhitespace(DeserializationState reader)
+		{
+			TextReader textReader = reader.reader;
+			while (textReader.Peek() is ' ' or '\t' or '\n' or '\r')
+			{
+				textReader.Read();
+			}
+		}
+
+		private static void ExpectCharacter(DeserializationState reader, char expected)
+		{
+			int c = reader.reader.Read();
+			if (c != expected)
+			{
+				throw UnexpectedCharacter(c, $"'{expected}'");
+			}
+		}
+
+		private static bool TryReadCharacter(DeserializationState reader, char expected)
+		{
+			if (reader.reader.Peek() != expected)
+			{
+				return false;
+			}
+
+			reader.reader.Read();
+			return true;
+		}
+
+		/// <summary>
+		/// Reads the literal, e.g. 'true', or throws if the data doesn't match it.
+		/// </summary>
+		private static void ReadLiteral(DeserializationState reader, string literal)
+		{
+			foreach (char c in literal)
+			{
+				if (reader.reader.Read() != c)
+				{
+					throw new JsonException($"Unexpected value. Expected to read '{literal}'.");
+				}
+			}
+		}
+
+		/// <summary>
+		/// Enters an array or object, and throws when that is nested deeper than the maximum depth.
+		/// The state is passed by value, so the returned copy holds the depth of the new level.
+		/// </summary>
+		private static DeserializationState EnterNesting(DeserializationState reader)
+		{
+			if (reader.depth >= reader.maxDepth)
+			{
+				throw new JsonException($"The JSON data is nested deeper than the maximum depth of {reader.maxDepth}.");
+			}
+
+			reader.depth++;
+			return reader;
+		}
+
+		private static JsonException UnexpectedCharacter(int c, string expected)
+		{
+			return (c < 0) ?
+				new JsonException($"Unexpected end of the JSON data. Expected {expected}.") :
+				new JsonException($"Unexpected character {DescribeCharacter(c)}. Expected {expected}.");
+		}
+
+		private static string DescribeCharacter(int c)
+		{
+			return ((c < 0x20) || (c > 0x7E)) ? $"U+{c:X4}" : $"'{(char)c}'";
 		}
 		#endregion // From Json
 	}

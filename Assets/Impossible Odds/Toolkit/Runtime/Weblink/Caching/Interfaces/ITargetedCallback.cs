@@ -1,10 +1,9 @@
 ﻿using System;
 using System.Reflection;
-using ImpossibleOdds.ReflectionCaching;
 
 namespace ImpossibleOdds.Weblink.Caching
 {
-	public interface ITargetedCallback : IMemberAttributePair
+	public interface ITargetedCallback
 	{
 		/// <summary>
 		/// The type of the response the targeted callback is meant for.
