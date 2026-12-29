@@ -3,14 +3,26 @@ using ImpossibleOdds.Serialization;
 
 namespace ImpossibleOdds.Photon.WebRpc
 {
-	[AttributeUsage(AttributeTargets.Field)]
-	public sealed class WebRpcFieldAttribute : Attribute, ILookupParameter
+	[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+	public sealed class WebRpcFieldAttribute : Attribute, ILookupParameter<string>, INullValueHandlingParameter
 	{
-		public object Key { get; }
+		/// <inheritdoc />
+		object ILookupParameter.Key => Key;
 
-		public WebRpcFieldAttribute(object key)
+		/// <inheritdoc />
+		public string Key { get; set; }
+
+		/// <summary>
+		/// How a null value of this member is written. <see cref="NullValueHandling.Default"/> uses the handling of the serialization definition.
+		/// A member marked as required is always written.
+		/// </summary>
+		public NullValueHandling NullValueHandling { get; set; } = NullValueHandling.Default;
+
+		public WebRpcFieldAttribute()
+		{ }
+
+		public WebRpcFieldAttribute(string key)
 		{
-			key.ThrowIfNull(nameof(key));
 			Key = key;
 		}
 	}

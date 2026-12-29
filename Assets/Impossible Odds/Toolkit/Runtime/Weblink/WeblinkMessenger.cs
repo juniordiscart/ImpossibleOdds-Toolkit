@@ -345,6 +345,15 @@ namespace ImpossibleOdds.Weblink
 					continue;
 				}
 
+				// Skip callback objects that were removed while iterating, e.g. by an earlier callback.
+				lock (responseCallbacks)
+				{
+					if (!responseCallbacks.Contains(callback))
+					{
+						continue;
+					}
+				}
+
 				// Exceptions thrown by the callback methods themselves are already isolated and logged per method.
 				try
 				{

@@ -125,9 +125,12 @@ namespace ImpossibleOdds.Serialization.Processors
 				return null;
 			}
 
-			// Check how many elements need to be stored.
-			int sequenceSize = Math.Max((SupportsTypeResolution ? TypeResolutionFeature.TypeResolutionIndex : 0), Configuration.GetMaxDefinedIndex(objectToSerialize.GetType()));
-			sequenceSize += (sequenceSize >= 0) ? 1 : 0;    // Increase by 1 because of 0-based index.
+			// The sequence holds every member and every type marker, so that fixed-size sequences, e.g. arrays, have room for them.
+			// Without either, the sequence is empty.
+			Type sourceType = objectToSerialize.GetType();
+			ThrowIfTypeIndexOverlapsMember(sourceType);
+			int maxIndex = Math.Max(Math.Max(Configuration.GetMaxDefinedIndex(sourceType), GetMaxTypeIndex(sourceType)), -1);
+			int sequenceSize = maxIndex + 1;    // Increase by 1 because of 0-based index.
 
 			// Create the collection of result values.
 			IList targetSequence = Configuration.CreateSequenceInstance(sequenceSize);
@@ -143,6 +146,7 @@ namespace ImpossibleOdds.Serialization.Processors
 		/// </summary>
 		protected virtual void DeserializeInto(object deserializationTarget, IList source, in SerializationContext context)
 		{
+			ThrowIfTypeIndexOverlapsMember(deserializationTarget.GetType());
 			InvokeOnDeserializationCallback(deserializationTarget, source);
 			DeserializeMembers(deserializationTarget, source, context);
 			InvokeOnDeserializedCallback(deserializationTarget, source);
@@ -161,6 +165,8 @@ namespace ImpossibleOdds.Serialization.Processors
 					instanceType = targetType;
 					return SerializationUtilities.IsNullableType(targetType);
 				case IList list:
+					// Checked before resolving, as an overlapping member would be read as type information.
+					ThrowIfTypeIndexOverlapsMember(targetType);
 					instanceType = ResolveTypeFromSequence(targetType, list, context);
 					return !RequiresMarking || SerializationUtilities.GetTypeMap(instanceType).IsMarkedWith(Configuration.TypeMarkingAttribute);
 				default:
@@ -185,7 +191,7 @@ namespace ImpossibleOdds.Serialization.Processors
 				foreach (ISerializableMember sourceMember in sourceMembers)
 				{
 					object processedValue = Serializer.Serialize(sourceMember.GetValue(source), context);
-					SerializationUtilities.InsertInList(targetSequence, collectionInfo, Configuration.GetIndex(sourceMember), processedValue, context.Definition.FormatProvider);
+					SerializationUtilities.InsertInList(targetSequence, collectionInfo, Configuration.GetIndex(sourceMember), processedValue);
 				}
 			}
 
@@ -206,7 +212,7 @@ namespace ImpossibleOdds.Serialization.Processors
 
 			for (int index = 0; index < sourceMembers.Length; ++index)
 			{
-				SerializationUtilities.InsertInList(targetSequence, collectionInfo, Configuration.GetIndex(sourceMembers[index]), results[index], context.Definition.FormatProvider);
+				SerializationUtilities.InsertInList(targetSequence, collectionInfo, Configuration.GetIndex(sourceMembers[index]), results[index]);
 			}
 		}
 
@@ -261,10 +267,80 @@ namespace ImpossibleOdds.Serialization.Processors
 
 		private object DeserializeMember(IList source, ISerializableMember targetMember, int index, in SerializationContext context)
 		{
-			// If the result is null, get the default value for that type.
-			return
-				Serializer.Deserialize(targetMember.MemberType, source[index], context) ??
-				SerializationUtilities.GetDefaultValue(targetMember.MemberType);
+			// A null value is checked here rather than by the deserializer, so that the error names the member.
+			object sourceValue = source[index];
+			object result = (sourceValue != null) ? Serializer.Deserialize(targetMember.MemberType, sourceValue, context) : null;
+
+			if ((result == null) && !SerializationUtilities.IsNullableType(targetMember.MemberType))
+			{
+				throw new SerializationException(GetNullNotAllowedMessage(targetMember));
+			}
+
+			return result;
+		}
+
+		/// <summary>
+		/// The highest index at which type information is inserted for the source type, or -1 if none is.
+		/// Follows the type markers that the type resolution feature inserts: those for the source type and its ancestors.
+		/// </summary>
+		private int GetMaxTypeIndex(Type sourceType)
+		{
+			if (!SupportsTypeResolution)
+			{
+				return -1;
+			}
+
+			int maxIndex = -1;
+			foreach (ITypeResolutionParameter parameter in SerializationUtilities.GetTypeMap(sourceType).GetTypeResolutionParameters(TypeResolutionFeature.TypeResolutionAttribute))
+			{
+				if ((parameter is ISequenceTypeResolutionParameter sequenceParameter) && sequenceParameter.Target.IsAssignableFrom(sourceType))
+				{
+					maxIndex = Math.Max(maxIndex, (sequenceParameter.IndexOverride < 0) ? TypeResolutionFeature.TypeResolutionIndex : sequenceParameter.IndexOverride);
+				}
+			}
+
+			return maxIndex;
+		}
+
+		/// <summary>
+		/// Type information stored at the default index of the type resolution feature would overwrite a member at that index, or be read from it.
+		/// Only an explicit index override may share its index with a member, which then holds the type information.
+		/// The base types are checked as well, as data deserialized to a base type is checked for the type information of all its sub-types.
+		/// </summary>
+		private void ThrowIfTypeIndexOverlapsMember(Type type)
+		{
+			if (!SupportsTypeResolution)
+			{
+				return;
+			}
+
+			ISequenceTypeResolutionParameter defaultIndexParameter = null;
+			// Stops before object and ValueType, as every type marker in the project applies to them.
+			for (Type current = type; (current != null) && (current != typeof(object)) && (current != typeof(ValueType)) && (defaultIndexParameter == null); current = current.BaseType)
+			{
+				foreach (ITypeResolutionParameter parameter in SerializationUtilities.GetTypeMap(current).GetTypeResolutionParameters(TypeResolutionFeature.TypeResolutionAttribute))
+				{
+					if ((parameter is ISequenceTypeResolutionParameter sequenceParameter) && (sequenceParameter.IndexOverride < 0))
+					{
+						defaultIndexParameter = sequenceParameter;
+						break;
+					}
+				}
+			}
+
+			if (defaultIndexParameter == null)
+			{
+				return;
+			}
+
+			int typeIndex = TypeResolutionFeature.TypeResolutionIndex;
+			foreach (ISerializableMember member in SerializationUtilities.GetTypeMap(type).GetSerializableMembers(Configuration.MemberAttribute))
+			{
+				if (Configuration.GetIndex(member) == typeIndex)
+				{
+					throw new SerializationException($"The member '{member.Member.Name}' of type {member.Member.DeclaringType?.Name} is stored at index {typeIndex}, which is where the type information for {defaultIndexParameter.Target.Name} is stored by default. Move the member to another index, or set the {nameof(ISequenceTypeResolutionParameter.IndexOverride)} of the type information to {typeIndex} if the member is meant to hold it.");
+				}
+			}
 		}
 
 		private Type ResolveTypeFromSequence(Type targetType, IList source, in SerializationContext context)

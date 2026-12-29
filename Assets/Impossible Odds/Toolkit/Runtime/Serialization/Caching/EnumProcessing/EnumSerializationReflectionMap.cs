@@ -187,7 +187,8 @@ namespace ImpossibleOdds.Serialization.Caching
             enumAliasSupport.AliasValueAttribute.ThrowIfNull(nameof(enumAliasSupport.AliasValueAttribute));
 
             CachedEnumEntry[] aliasEntries = FindEnumAliases(enumAliasSupport.AliasValueAttribute);
-            if (aliasEntries.TryFindIndex((ae => ae.alias.Equals(value)), out int resultIndex))
+            // Values without an alias are skipped, so that an empty string doesn't match them.
+            if (aliasEntries.TryFindIndex((ae => (ae.alias != null) && ae.alias.Equals(value)), out int resultIndex))
             {
                 return aliasEntries[resultIndex].value;
             }
@@ -200,14 +201,14 @@ namespace ImpossibleOdds.Serialization.Caching
             // If the enum does not contain flags, then just try and parse the string value.
             if (!IsFlag || !value.Contains(EnumFlagSplit))
             {
-                return Enum.Parse(Type, value) as Enum;
+                return SerializationUtilities.ParseEnumName(Type, value) as Enum;
             }
 
             // Replace aliases with their original string counterparts so that it can be properly parsed.
             string[] splitValues = value.Split(EnumFlagSplit, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < splitValues.Length; ++i)
             {
-                if (aliasEntries.TryFindIndex((ae => ae.alias.Equals(splitValues[i])), out resultIndex))
+                if (aliasEntries.TryFindIndex((ae => (ae.alias != null) && ae.alias.Equals(splitValues[i])), out resultIndex))
                 {
                     splitValues[i] = aliasEntries[resultIndex].name;
                 }
@@ -240,7 +241,7 @@ namespace ImpossibleOdds.Serialization.Caching
             {
                 Enum value = Values[i];
                 string name = Names[i];
-                string alias = string.Empty;
+                string alias = null;	// Null rather than empty, so that an empty string in the data isn't matched to it.
                 FieldInfo field = Type.GetField(name); // Field can be retrieved based on the name of the value.
                 Attribute attr = Attribute.GetCustomAttribute(field, attributeType);
 

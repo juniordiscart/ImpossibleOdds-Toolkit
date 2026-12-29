@@ -55,7 +55,6 @@ namespace ImpossibleOdds.Runnables.Tests
 		{
 			GlobalRunner runner = GlobalRunner.Get;
 
-			Assert.IsNotNull(runner);
 			Assert.AreEqual("DontDestroyOnLoad", runner.gameObject.scene.name);
 			Assert.AreSame(runner, GlobalRunner.Get);
 		}
@@ -84,18 +83,6 @@ namespace ImpossibleOdds.Runnables.Tests
 			Assert.AreSame(first, GlobalRunner.Get);
 
 			Object.Destroy(secondObject);
-		}
-
-		[UnityTest]
-		public IEnumerator OnDestroy_DuplicateRunnerIsRemoved_OriginalRunnerStaysGlobal()
-		{
-			GlobalRunner original = GlobalRunner.Get;
-			new GameObject("DuplicateGlobalRunner").AddComponent<GlobalRunner>();
-
-			yield return null;
-
-			Assert.IsTrue(original != null);
-			Assert.AreSame(original, GlobalRunner.Get);
 		}
 
 		[Test]

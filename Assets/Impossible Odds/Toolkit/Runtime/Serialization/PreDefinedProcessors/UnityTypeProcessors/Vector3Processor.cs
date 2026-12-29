@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 
 namespace ImpossibleOdds.Serialization.Processors
@@ -16,17 +15,17 @@ namespace ImpossibleOdds.Serialization.Processors
 		protected override Vector3 Deserialize(IList sequenceData)
 		{
 			return new Vector3(
-				Convert.ToSingle(sequenceData[0]),
-				Convert.ToSingle(sequenceData[1]),
-				Convert.ToSingle(sequenceData[2]));
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[0]),
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[1]),
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[2]));
 		}
 
 		protected override IList Serialize(Vector3 value, in SerializationContext context)
 		{
 			IList result = Configuration.CreateSequenceInstance(Size);
-			result.Add(Serializer.Serialize(value.x, context));
-			result.Add(Serializer.Serialize(value.y, context));
-			result.Add(Serializer.Serialize(value.z, context));
+			SetElement(result, 0, Serializer.Serialize(value.x, context), context);
+			SetElement(result, 1, Serializer.Serialize(value.y, context), context);
+			SetElement(result, 2, Serializer.Serialize(value.z, context), context);
 			return result;
 		}
 	}
@@ -44,18 +43,18 @@ namespace ImpossibleOdds.Serialization.Processors
 		protected override IDictionary Serialize(Vector3 value, in SerializationContext context)
 		{
 			IDictionary result = Configuration.CreateLookupInstance(3);
-			result.Add(Serializer.Serialize(XYZ[0], context), Serializer.Serialize(value.x, context));
-			result.Add(Serializer.Serialize(XYZ[1], context), Serializer.Serialize(value.y, context));
-			result.Add(Serializer.Serialize(XYZ[2], context), Serializer.Serialize(value.z, context));
+			SetEntry(result, Serializer.Serialize(XYZ[0], context), Serializer.Serialize(value.x, context), context);
+			SetEntry(result, Serializer.Serialize(XYZ[1], context), Serializer.Serialize(value.y, context), context);
+			SetEntry(result, Serializer.Serialize(XYZ[2], context), Serializer.Serialize(value.z, context), context);
 			return result;
 		}
 
 		protected override Vector3 Deserialize(IDictionary lookupData)
 		{
 			return new Vector3(
-				Convert.ToSingle(lookupData[XYZ[0]]),
-				Convert.ToSingle(lookupData[XYZ[1]]),
-				Convert.ToSingle(lookupData[XYZ[2]]));
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[XYZ[0]]),
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[XYZ[1]]),
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[XYZ[2]]));
 		}
 	}
 

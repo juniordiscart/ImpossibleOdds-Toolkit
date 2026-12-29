@@ -110,6 +110,7 @@ namespace Tests
 		[Test]
 		public void SlashEscapingFollowsTheOption()
 		{
+			Assert.AreEqual("\"a\\/b\"", Write("a/b"), "The slash is escaped by default.");
 			Assert.AreEqual("\"a\\/b\"", JsonProcessor.Serialize("a/b", new JsonOptions { EscapeSlashCharacter = true }));
 			Assert.AreEqual("\"a/b\"", JsonProcessor.Serialize("a/b", new JsonOptions { EscapeSlashCharacter = false }));
 		}
@@ -144,6 +145,22 @@ namespace Tests
 			string json = Write(new List<float> { value });
 			string number = json.Substring(1, json.Length - 2);
 			Assert.AreEqual(value, float.Parse(number, CultureInfo.InvariantCulture), $"Written as {number}.");
+		}
+
+		/// <summary>
+		/// Not just enough digits to read back the same value, but the fewest that do, e.g. a float isn't written with the digits of its double value.
+		/// </summary>
+		[TestCase(0.1, "0.1")]
+		[TestCase(-2.5, "-2.5")]
+		[TestCase(100.0, "100")]
+		[TestCase(0.30000000000000004, "0.30000000000000004")]
+		[TestCase(0.1f, "0.1")]
+		[TestCase(1.1f, "1.1")]
+		[TestCase(-123.456f, "-123.456")]
+		[TestCase(16777215f, "16777215")]
+		public void FloatingPointNumbersAreWrittenWithTheFewestDigits(object value, string expected)
+		{
+			Assert.AreEqual($"[{expected}]", Write(new List<object> { value }));
 		}
 
 		[TestCase(double.NaN)]
@@ -222,18 +239,27 @@ namespace Tests
 		}
 
 		[Test]
-		public void IndentedOutputReadsBackTheSame()
+		public void PrettyPrintingPutsEachValueOnAnIndentedLine()
 		{
 			Dictionary<string, object> value = new Dictionary<string, object>
 			{
-				{ "a", new List<object> { 1, "x", null, true } },
-				{ "b", new Dictionary<string, object>() },
-				{ "c", new List<object>() }
+				{ "a", new List<object> { 1, "x" } },
+				{ "b", new Dictionary<string, object> { { "c", true } } }
 			};
 
-			string indented = JsonProcessor.Serialize(value, new JsonOptions { CompactOutput = false });
-			Assert.AreNotEqual(Write(value), indented);
-			Assert.AreEqual(Write(value), Write(JsonProcessor.Deserialize(indented)));
+			string nl = Environment.NewLine;
+			string expected =
+				"{" + nl +
+				"\t\"a\": [" + nl +
+				"\t\t1," + nl +
+				"\t\t\"x\"" + nl +
+				"\t]," + nl +
+				"\t\"b\": {" + nl +
+				"\t\t\"c\": true" + nl +
+				"\t}" + nl +
+				"}";
+
+			Assert.AreEqual(expected, JsonProcessor.Serialize(value, new JsonOptions { CompactOutput = false }));
 		}
 	}
 }

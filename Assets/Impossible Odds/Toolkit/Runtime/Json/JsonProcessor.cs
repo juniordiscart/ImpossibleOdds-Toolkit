@@ -426,11 +426,19 @@ namespace ImpossibleOdds.Json
 			jsonReader.ThrowIfNull(nameof(jsonReader));
 
 			// Only custom objects define which members to read. Collections need all of the data.
+			// Members are found using the attributes of the definition's lookup and sequence configurations.
+			// A definition that doesn't provide them can't tell which members are consumed, so all data is read.
 			SerializationContext context = CreateRootContext(options, cancellationToken);
 			DeserializationState state = CreateDeserializationState(jsonReader, options, context);
-			object result = (target is IDictionary) || (target is IList) ?
-				ReadDocument(state) :
-				ReadDocument(state, DataFilterMode.Filter, SerializationUtilities.GetTypeMap(target.GetType()));
+			ISerializationConfigurationProvider configurationProvider = context.Definition as ISerializationConfigurationProvider;
+			bool canFilter =
+				!(target is IDictionary) &&
+				!(target is IList) &&
+				(configurationProvider?.LookupConfiguration != null) &&
+				(configurationProvider.SequenceConfiguration != null);
+			object result = canFilter ?
+				ReadDocument(state, DataFilterMode.Filter, SerializationUtilities.GetTypeMap(target.GetType())) :
+				ReadDocument(state);
 
 			Serializer.Deserialize(target, result, context);
 		}
@@ -440,8 +448,8 @@ namespace ImpossibleOdds.Json
 			return new DeserializationState()
 			{
 				context = context,
-				lookupConfiguration = options?.LookupSerializationConfiguration ?? DefaultLookupConfiguration,
-				sequenceConfiguration = options?.SequenceSerializationConfiguration ?? DefaultSequenceConfiguration,
+				lookupConfiguration = (context.Definition as ISerializationConfigurationProvider)?.LookupConfiguration ?? DefaultLookupConfiguration,
+				sequenceConfiguration = (context.Definition as ISerializationConfigurationProvider)?.SequenceConfiguration ?? DefaultSequenceConfiguration,
 				reader = jsonReader,
 				buffer = new StringBuilder(),
 				maxDepth = options?.MaxDepth ?? JsonOptions.DefaultMaxDepth,
@@ -483,7 +491,7 @@ namespace ImpossibleOdds.Json
 					break;
 				default:
 				{
-					// JSON numbers are culture invariant, whatever the format provider of the definition.
+					// JSON numbers are culture invariant.
 					if (obj.GetType().IsPrimitive)
 					{
 						writer.Write(((IConvertible)obj).ToString(CultureInfo.InvariantCulture));
@@ -498,17 +506,8 @@ namespace ImpossibleOdds.Json
 							break;
 						default:
 							// If we can't directly process the object, we attempt to deconstruct it to blocks we can handle.
-							object data;
-							try
-							{
-								data = Serializer.Serialize(obj, writer.context);
-							}
-							catch (System.Exception e) when (e is not OperationCanceledException)
-							{
-								// The original exception is kept as the inner exception, so that its stack trace shows where the failure came from.
-								throw new JsonException($"Unexpected JSON building scenario. Failed to serialize object of type {obj.GetType().Name}.\n{e.GetType().Name} message:\n{e.Message}", e);
-							}
-
+							// The serializer reports any failure of a processor with an exception of this toolkit, which passes through as is.
+							object data = Serializer.Serialize(obj, writer.context);
 							ToJson(data, writer);
 							break;
 					}
@@ -1022,23 +1021,19 @@ namespace ImpossibleOdds.Json
 		/// </summary>
 		private static object ReadNumber(DeserializationState reader)
 		{
-			reader.buffer.Clear();
-			bool isFloatingPoint = ReadNumberToken(reader.reader, reader.buffer);
-			string token = reader.buffer.ToString();
-			reader.buffer.Clear();
+			StringBuilder buffer = reader.buffer;
+			buffer.Clear();
+			bool isFloatingPoint = ReadNumberToken(reader.reader, buffer);
 
-			if (!isFloatingPoint)
+			// Integers are parsed from the buffer itself, so that they don't need a string. Only floating-point numbers do.
+			if (!isFloatingPoint && TryParseInteger(buffer, out object integer))
 			{
-				if (long.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long longValue))
-				{
-					return ((longValue >= int.MinValue) && (longValue <= int.MaxValue)) ? (object)(int)longValue : longValue;
-				}
-
-				if (ulong.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out ulong ulongValue))
-				{
-					return ulongValue;
-				}
+				buffer.Clear();
+				return integer;
 			}
+
+			string token = buffer.ToString();
+			buffer.Clear();
 
 			double value;
 			try
@@ -1056,6 +1051,54 @@ namespace ImpossibleOdds.Json
 			}
 
 			return value;
+		}
+
+		/// <summary>
+		/// Parses the integer in the buffer as an int, long or ulong, whichever is the smallest to hold it.
+		/// The buffer holds a valid JSON integer: an optional minus sign followed by digits.
+		/// </summary>
+		/// <returns>False if the integer is too large for any of these types.</returns>
+		private static bool TryParseInteger(StringBuilder buffer, out object value)
+		{
+			value = null;
+			bool isNegative = buffer[0] == '-';
+			ulong magnitude = 0;
+
+			for (int i = isNegative ? 1 : 0; i < buffer.Length; ++i)
+			{
+				ulong digit = (ulong)(buffer[i] - '0');
+				if (magnitude > ((ulong.MaxValue - digit) / 10))
+				{
+					return false;
+				}
+
+				magnitude = (magnitude * 10) + digit;
+			}
+
+			long longValue;
+			if (isNegative)
+			{
+				// The magnitude of long.MinValue is one more than long.MaxValue.
+				const ulong MinValueMagnitude = (ulong)long.MaxValue + 1;
+				if (magnitude > MinValueMagnitude)
+				{
+					return false;
+				}
+
+				longValue = (magnitude == MinValueMagnitude) ? long.MinValue : -(long)magnitude;
+			}
+			else if (magnitude > long.MaxValue)
+			{
+				value = magnitude;
+				return true;
+			}
+			else
+			{
+				longValue = (long)magnitude;
+			}
+
+			value = ((longValue >= int.MinValue) && (longValue <= int.MaxValue)) ? (object)(int)longValue : longValue;
+			return true;
 		}
 
 		private static void SkipNumber(DeserializationState reader)

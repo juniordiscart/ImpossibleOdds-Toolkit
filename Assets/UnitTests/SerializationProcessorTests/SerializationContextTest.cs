@@ -10,6 +10,13 @@ namespace Tests
 {
 	public class SerializationContextTest
 	{
+		[JsonObject]
+		public class Node
+		{
+			[JsonField]
+			public Node Next;
+		}
+
 		[Test]
 		public void ConstructorValidatesArguments()
 		{
@@ -42,7 +49,7 @@ namespace Tests
 			Assert.DoesNotThrow(() => context.Enter());
 
 			source.Cancel();
-			Assert.Catch<OperationCanceledException>(() => context.Enter());
+			Assert.Throws<OperationCanceledException>(() => context.Enter());
 		}
 
 		[Test]
@@ -88,14 +95,24 @@ namespace Tests
 		}
 
 		[Test]
+		public void ObjectGraphWithACycleThrowsRatherThanOverflowingTheStack()
+		{
+			Node node = new Node();
+			node.Next = node;
+
+			SerializationException exception = Assert.Throws<SerializationException>(() => Serializer.Serialize(node, new SerializationContext(new JsonSerializationDefinition())));
+			StringAssert.Contains(SerializationContext.DefaultMaxDepth.ToString(), exception.Message, "The error names the maximum depth.");
+		}
+
+		[Test]
 		public void SerializerStopsWhenTheContextIsCancelled()
 		{
 			using CancellationTokenSource source = new CancellationTokenSource();
 			source.Cancel();
 			SerializationContext context = new SerializationContext(new JsonSerializationDefinition(), source.Token);
 
-			Assert.Catch<OperationCanceledException>(() => Serializer.Serialize(new List<object> { 1 }, context));
-			Assert.Catch<OperationCanceledException>(() => Serializer.Deserialize(typeof(List<int>), new List<object> { 1 }, context));
+			Assert.Throws<OperationCanceledException>(() => Serializer.Serialize(new List<object> { 1 }, context));
+			Assert.Throws<OperationCanceledException>(() => Serializer.Deserialize(typeof(List<int>), new List<object> { 1 }, context));
 		}
 
 		[Test]
@@ -107,19 +124,8 @@ namespace Tests
 				.ToList();
 			JsonSerializationDefinition definition = new JsonSerializationDefinition(true);
 
-			Exception exception = Assert.Catch(() => Serializer.Serialize(data, new SerializationContext(definition, default, 2)));
-			Assert.IsTrue(ContainsSerializationException(exception), $"Expected a {nameof(SerializationException)}, but got: {exception}");
+			Assert.Throws<SerializationException>(() => Serializer.Serialize(data, new SerializationContext(definition, default, 2)));
 			Assert.DoesNotThrow(() => Serializer.Serialize(data, new SerializationContext(definition, default, 3)));
-		}
-
-		private static bool ContainsSerializationException(Exception exception)
-		{
-			return exception switch
-			{
-				SerializationException _ => true,
-				AggregateException aggregate => aggregate.Flatten().InnerExceptions.Any(e => e is SerializationException),
-				_ => false
-			};
 		}
 	}
 }

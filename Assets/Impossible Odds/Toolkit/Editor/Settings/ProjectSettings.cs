@@ -74,6 +74,7 @@ namespace ImpossibleOdds.Settings
 
 		private VisualElement settingsContainer = null;
 		private Button applyButton = null;
+		private Label agentSkillStatus = null;
 
 		public ProjectSettings()
 		: base(ProjectSettingsPath, SettingsScope.Project)
@@ -85,8 +86,10 @@ namespace ImpossibleOdds.Settings
 				loadedSettingsGroup = BuildTargetGroup.Standalone;
 			}
 
+			string[] agentSkillKeywords = { "AI", "Agent", "Skill", "Claude", "Codex", "Copilot", "Cursor", "Gemini" };
+			
 			LoadSettingsForGroup(loadedSettingsGroup);
-			keywords = new HashSet<string>(settings.SelectMany(setting => setting.Keywords));
+			keywords = new HashSet<string>(settings.SelectMany(setting => setting.Keywords).Concat(agentSkillKeywords));
 		}
 
 		public override void OnActivate(string searchContext, VisualElement rootElement)
@@ -129,6 +132,9 @@ namespace ImpossibleOdds.Settings
 			applyButton.style.marginLeft = 0f;
 			scrollView.Add(applyButton);
 
+			// Not a per-target setting, and not applied with the button above, so it gets a section of its own.
+			scrollView.Add(CreateAgentSkillSection());
+
 			RebuildSettings();
 		}
 
@@ -136,6 +142,71 @@ namespace ImpossibleOdds.Settings
 		{
 			settingsContainer = null;
 			applyButton = null;
+			agentSkillStatus = null;
+		}
+
+		private VisualElement CreateAgentSkillSection()
+		{
+			VisualElement section = new VisualElement();
+			section.style.marginTop = DefaultSettingSpacing * 2f;
+
+			Label header = new Label("AI Coding Assistants");
+			header.style.unityFontStyleAndWeight = FontStyle.Bold;
+			header.style.marginBottom = 2f;
+			section.Add(header);
+
+			section.Add(new HelpBox(
+				"Install the toolkit's agent skill in this project, so AI coding assistants know how to use the toolkit. " +
+				$"It's copied to {AgentSkillInstaller.SharedSkillsFolder}, which Codex, Gemini CLI, Cursor, GitHub Copilot and other agents read. " +
+				$"Claude Code only reads {AgentSkillInstaller.ClaudeSkillsFolder}. Install it again after updating the toolkit. " +
+				"This applies to the whole project, not to the selected target group.",
+				HelpBoxMessageType.None));
+
+			Toggle claudeCodeToggle = new Toggle()
+			{
+				value = AgentSkillInstaller.IsInstalled(AgentSkillInstaller.ClaudeSkillsFolder),
+				text = $"Also install for Claude Code ({AgentSkillInstaller.ClaudeSkillsFolder})"
+			};
+			section.Add(claudeCodeToggle);
+
+			agentSkillStatus = new Label();
+			agentSkillStatus.style.marginTop = 2f;
+			section.Add(agentSkillStatus);
+
+			Button installButton = new Button(() =>
+			{
+				AgentSkillInstaller.Install(claudeCodeToggle.value);
+				UpdateAgentSkillStatus();
+			})
+			{
+				text = "Install Agent Skill"
+			};
+			installButton.style.width = 150f;
+			installButton.style.marginTop = DefaultSettingSpacing * 0.5f;
+			installButton.style.marginLeft = 0f;
+			section.Add(installButton);
+
+			UpdateAgentSkillStatus();
+			return section;
+		}
+
+		private void UpdateAgentSkillStatus()
+		{
+			if (agentSkillStatus == null)
+			{
+				return;
+			}
+
+			List<string> installedIn = new List<string>();
+			foreach (string folder in new[] { AgentSkillInstaller.SharedSkillsFolder, AgentSkillInstaller.ClaudeSkillsFolder })
+			{
+				if (AgentSkillInstaller.IsInstalled(folder))
+				{
+					installedIn.Add(folder);
+				}
+			}
+
+			agentSkillStatus.text = (installedIn.Count > 0) ? $"Installed in: {string.Join(", ", installedIn)}" : "Currently not installed in this project.";
 		}
 
 		private void RebuildSettings()

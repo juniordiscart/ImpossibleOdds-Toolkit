@@ -40,8 +40,24 @@ namespace ImpossibleOdds.Serialization.Processors
 				return false;
 			}
 
-			result = Deserialize(dataToDeserialize as IList);
+			IList sequenceData = (IList)dataToDeserialize;
+			ThrowIfComponentIsNull(sequenceData);
+			result = Deserialize(sequenceData);
 			return true;
+		}
+
+		/// <summary>
+		/// Like any other value type, a component can't hold a null value, and isn't silently replaced by 0.
+		/// </summary>
+		private static void ThrowIfComponentIsNull(IList sequenceData)
+		{
+			for (int index = 0; index < sequenceData.Count; ++index)
+			{
+				if (sequenceData[index] == null)
+				{
+					throw new SerializationException($"A value of type {typeof(T).Name} can't be deserialized, as its component at index {index} is null.");
+				}
+			}
 		}
 
 		/// <summary>
@@ -66,6 +82,19 @@ namespace ImpossibleOdds.Serialization.Processors
 				(typeof(T) == targetType) && // Don't use AssignableFrom here, as it may trigger implicit conversions for certain types, e.g. Vector2 -> Vector3, ect.
 				(dataToDeserialize is IList listToDeserialize) &&
 				(listToDeserialize.Count == Size);
+		}
+
+		/// <summary>
+		/// Puts a serialized component of the value at its index in the sequence.
+		/// The sequence is filled by index rather than appended to, so that fixed-size sequences, e.g. arrays, work as well.
+		/// </summary>
+		/// <param name="sequence">The sequence created by the configuration.</param>
+		/// <param name="index">The index of the component.</param>
+		/// <param name="value">The serialized value of the component.</param>
+		/// <param name="context">The context of the current serialization.</param>
+		protected void SetElement(IList sequence, int index, object value, in SerializationContext context)
+		{
+			SerializationUtilities.InsertInList(sequence, SerializationUtilities.GetCollectionTypeInfo(sequence), index, value);
 		}
 
 		protected abstract IList Serialize(T value, in SerializationContext context);

@@ -51,6 +51,16 @@ namespace Tests
 			public int F0, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24, F25, F26, F27, F28, F29, F30, F31, F32, F33, F34, F35, F36, F37, F38, F39, F40, F41, F42, F43, F44, F45, F46, F47, F48, F49, F50, F51, F52, F53, F54, F55, F56, F57, F58, F59, F60, F61, F62, F63;
 		}
 
+		/// <summary>
+		/// Has enough members for its members to be processed in parallel, which can hold null.
+		/// </summary>
+		[XmlObject]
+		public class WideNullableObject
+		{
+			[XmlElement]
+			public string F0, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24, F25, F26, F27, F28, F29, F30, F31, F32, F33, F34, F35, F36, F37, F38, F39, F40, F41, F42, F43, F44, F45, F46, F47, F48, F49, F50, F51, F52, F53, F54, F55, F56, F57, F58, F59, F60, F61, F62, F63;
+		}
+
 		private static WideObject CreateWideObject()
 		{
 			WideObject result = new WideObject();
@@ -140,6 +150,41 @@ namespace Tests
 			PerfRoot parallelResult = (PerfRoot)Serializer.Deserialize(typeof(PerfRoot), data, new SerializationContext(parallel));
 
 			Assert.AreEqual(SerializeToString(sequentialResult, false), SerializeToString(parallelResult, false));
+		}
+
+		[Test]
+		public void ParallelObjectProcessingHandlesNullMembersAsSequentialProcessingDoes([Values(NullValueHandling.Include, NullValueHandling.Ignore)] NullValueHandling handling)
+		{
+			// Every even member has a value, every odd member is null.
+			System.Reflection.FieldInfo[] fields = typeof(WideNullableObject).GetFields();
+			WideNullableObject source = new WideNullableObject();
+			foreach (System.Reflection.FieldInfo field in fields)
+			{
+				int index = int.Parse(field.Name.Substring(1));
+				field.SetValue(source, ((index % 2) == 0) ? $"v{index}" : null);
+			}
+
+			XmlOptions sequential = new XmlOptions { SerializationDefinition = new XmlSerializationDefinition(false) { NullValueHandling = handling } };
+			XmlOptions parallel = new XmlOptions { SerializationDefinition = new XmlSerializationDefinition(true) { NullValueHandling = handling } };
+
+			string xml = XmlProcessor.Serialize(source, parallel);
+			Assert.AreEqual(XmlProcessor.Serialize(source, sequential), xml);
+
+			// Applied onto an existing object: a nil element clears its member, a missing one leaves it untouched.
+			WideNullableObject target = new WideNullableObject();
+			foreach (System.Reflection.FieldInfo field in fields)
+			{
+				field.SetValue(target, "old");
+			}
+
+			XmlProcessor.Deserialize(target, xml, parallel);
+
+			string expectedForNull = (handling == NullValueHandling.Include) ? null : "old";
+			foreach (System.Reflection.FieldInfo field in fields)
+			{
+				int index = int.Parse(field.Name.Substring(1));
+				Assert.AreEqual(((index % 2) == 0) ? $"v{index}" : expectedForNull, field.GetValue(target), field.Name);
+			}
 		}
 
 		/// <summary>

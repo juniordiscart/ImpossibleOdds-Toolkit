@@ -7,421 +7,263 @@ using NUnit.Framework;
 
 namespace Tests
 {
+	/// <summary>
+	/// Enums are written as their underlying value, or as their name or alias when the alias feature is set and the enum prefers a string.
+	/// They are read from names, aliases and numbers. Every value that is written can be read back, but data that doesn't fit the enum throws.
+	/// </summary>
 	public class EnumProcessorTest
 	{
-		public enum EnumPosition : byte
+		public enum Position : byte
 		{
 			None,
 			First,
-			Second,
-			Last
+			Second
 		}
 
-		[JsonEnumString]
-		public enum EnumDifficultyMode
+		public enum Plain
 		{
 			Easy = 1,
 			Normal = 2,
 			Hard = 3
 		}
 
+		[JsonEnumString]
+		public enum Named
+		{
+			First,
+
+			[JsonEnumAlias("second-value")]
+			Second
+		}
+
 		[Flags, JsonEnumString]
-		public enum EnumGameModifierFlags
+		public enum Modifiers
 		{
 			None = 0,
+
 			[JsonEnumAlias("Mod1")]
 			Modifier1 = 1 << 0,
+
 			[JsonEnumAlias("Mod2")]
 			Modifier2 = 1 << 1,
+
 			Modifier3 = 1 << 2,
+
 			[JsonEnumAlias("All")]
 			AllModifiersActive = Modifier1 | Modifier2 | Modifier3
 		}
 
-		[Test]
-		public void CanSerializeTest()
+		private static EnumProcessor CreateProcessor(bool aliases)
 		{
-			HashSet<Type> supportedTypes = new HashSet<Type>();
-			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			EnumProcessor processor = new EnumProcessor();
-			IEnumAliasFeature enumAliasFeature = new EnumAliasFeature<JsonEnumStringAttribute, JsonEnumAliasAttribute>();
+			return new EnumProcessor
+			{
+				AliasFeature = aliases ? new EnumAliasFeature<JsonEnumStringAttribute, JsonEnumAliasAttribute>() : null
+			};
+		}
 
-			// Test serialization without alias feature support
-			GenericSerializationProcessorTester<EnumProcessor>.CanSerializeTest(processor.CanSerialize, sd, supportedTypes,
-				new List<CanSerializeTestData>()
-				{
-					new CanSerializeTestData()
-					{
-						failingValues = new List<object>() { null, string.Empty, "123", 123, 123f },
-						passingValues = new List<object>()
-						{
-							EnumPosition.First, EnumDifficultyMode.Easy, EnumGameModifierFlags.Modifier1
-						}
-					}
-				});
+		/// <summary>
+		/// The underlying value of an enum is processed further, so the definition needs the processors for it.
+		/// </summary>
+		private static TestSerializationDefinition CreateDefinition(params Type[] supportedTypes)
+		{
+			TestSerializationDefinition definition = new TestSerializationDefinition(new HashSet<Type>(supportedTypes));
+			definition.SetProcessors(new IProcessor[] { new ExactMatchProcessor(), new PrimitiveTypeProcessor() });
+			return definition;
+		}
 
-			processor.AliasFeature = enumAliasFeature;
+		private static object Serialize(bool aliases, object value, params Type[] supportedTypes)
+		{
+			return CreateProcessor(aliases).SerializeValue(CreateDefinition(supportedTypes), value);
+		}
 
-			// Test serialization with alias feature support
-			GenericSerializationProcessorTester<EnumProcessor>.CanSerializeTest(processor.CanSerialize, sd, supportedTypes,
-				new List<CanSerializeTestData>()
-				{
-					new CanSerializeTestData()
-					{
-						failingValues = new List<object>() { null, string.Empty, "123", 123, 123f },
-						passingValues = new List<object>()
-						{
-							EnumPosition.First, EnumDifficultyMode.Easy, EnumGameModifierFlags.Modifier1
-						}
-					}
-				});
+		private static object Deserialize(bool aliases, Type targetType, object data)
+		{
+			return CreateProcessor(aliases).DeserializeValue(CreateDefinition(typeof(string), typeof(int)), targetType, data);
+		}
+
+		private static void AssertThrows(bool aliases, Type targetType, object data, string message = null)
+		{
+			EnumProcessor processor = CreateProcessor(aliases);
+			SerializationContext context = new SerializationContext(CreateDefinition(typeof(string), typeof(int)));
+			Assert.Throws<SerializationException>(() => processor.TryDeserialize(targetType, data, context, out _), message ?? $"'{data}' into {targetType.Name}, aliases: {aliases}");
+		}
+
+		#region Serialization
+		[Test]
+		public void UnderlyingValueIsWritten([Values(false, true)] bool aliases)
+		{
+			// An enum without the string marking is written as a number, also with the alias feature.
+			Assert.AreEqual(3, Serialize(aliases, Plain.Hard, typeof(int), typeof(string)));
+			Assert.AreEqual((byte)2, Serialize(aliases, Position.Second, typeof(byte), typeof(int)));
 		}
 
 		[Test]
-		public void CanDeserializeTest()
+		public void UnderlyingValueIsConvertedToASupportedType()
 		{
-			HashSet<Type> supportedTypes = new HashSet<Type>();
-			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			EnumProcessor processor = new EnumProcessor();
-			IEnumAliasFeature enumAliasFeature = new EnumAliasFeature<JsonEnumStringAttribute, JsonEnumAliasAttribute>();
-
-			// Test serialization without alias feature support
-			GenericDeserializationProcessorTester<EnumProcessor>.CanDeserializeTest(processor.CanDeserialize, sd,
-				new List<CanDeserializeTestData>()
-				{
-					new CanDeserializeTestData()
-					{
-						throwingValues = new List<DeserializationThrowingValue>()
-						{
-							new DeserializationThrowingValue(typeof(ArgumentNullException), null, null),
-							new DeserializationThrowingValue(typeof(ArgumentNullException), null, EnumPosition.First),
-						},
-						failingValues = new List<CanDeserializeValue>()
-						{
-							new CanDeserializeValue(typeof(int), EnumPosition.First),
-							new CanDeserializeValue(typeof(string), EnumPosition.First),
-							new CanDeserializeValue(typeof(string), EnumDifficultyMode.Easy),
-							new CanDeserializeValue(typeof(string), EnumGameModifierFlags.Modifier1),
-							new CanDeserializeValue(typeof(EnumDifficultyMode), null),
-							new CanDeserializeValue(typeof(EnumDifficultyMode), 101f),
-						},
-						passingValues = new List<CanDeserializeValue>()
-						{
-							new CanDeserializeValue(typeof(EnumDifficultyMode), EnumDifficultyMode.Easy),
-							new CanDeserializeValue(typeof(EnumGameModifierFlags), EnumDifficultyMode.Easy),
-							new CanDeserializeValue(typeof(EnumDifficultyMode), 101),
-							new CanDeserializeValue(typeof(EnumDifficultyMode), "ABC"),
-							new CanDeserializeValue(typeof(EnumDifficultyMode), "Easy"),
-						}
-					}
-				});
-
-			processor.AliasFeature = enumAliasFeature;
-
-			// Test serialization with alias feature support
-			GenericDeserializationProcessorTester<EnumProcessor>.CanDeserializeTest(processor.CanDeserialize, sd,
-				new List<CanDeserializeTestData>()
-				{
-					new CanDeserializeTestData()
-					{
-						throwingValues = new List<DeserializationThrowingValue>()
-						{
-							new DeserializationThrowingValue(typeof(ArgumentNullException), null, null),
-							new DeserializationThrowingValue(typeof(ArgumentNullException), null, EnumPosition.First),
-						},
-						failingValues = new List<CanDeserializeValue>()
-						{
-							new CanDeserializeValue(typeof(int), EnumPosition.First),
-							new CanDeserializeValue(typeof(string), EnumPosition.First),
-							new CanDeserializeValue(typeof(string), EnumDifficultyMode.Easy),
-							new CanDeserializeValue(typeof(string), EnumGameModifierFlags.Modifier1),
-							new CanDeserializeValue(typeof(EnumDifficultyMode), null),
-							new CanDeserializeValue(typeof(EnumDifficultyMode), 101f),
-						},
-						passingValues = new List<CanDeserializeValue>()
-						{
-							new CanDeserializeValue(typeof(EnumDifficultyMode), EnumDifficultyMode.Easy),
-							new CanDeserializeValue(typeof(EnumGameModifierFlags), EnumDifficultyMode.Easy),
-							new CanDeserializeValue(typeof(EnumDifficultyMode), 101),
-							new CanDeserializeValue(typeof(EnumDifficultyMode), "ABC"),
-							new CanDeserializeValue(typeof(EnumDifficultyMode), "Easy"),
-						}
-					}
-				});
+			Assert.AreEqual(2, Serialize(false, Position.Second, typeof(int)), "A byte widens to an int.");
+			Assert.AreEqual("2", Serialize(false, Position.Second, typeof(string)), "Without a numeric type, it is written as a number in text.");
 		}
 
 		[Test]
-		public void SerializeTest()
+		public void UnderlyingValueThatCantBeWrittenThrows()
 		{
-			HashSet<Type> supportedTypes = new HashSet<Type>();
-			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			sd.SetProcessors(new IProcessor[]
-			{
-				new ExactMatchProcessor(), // Add this processor so that serialized values are accepted by the serialization definition.
-				new PrimitiveTypeProcessor() // Processing values to an appropriately supported type by the serialization definition.
-			});
+			EnumProcessor processor = CreateProcessor(false);
 
-			IEnumAliasFeature enumAliasFeature = new EnumAliasFeature<JsonEnumStringAttribute, JsonEnumAliasAttribute>();
-			EnumProcessor processor = new EnumProcessor();
-
-			// No enum alias support.
-			GenericSerializationProcessorTester<EnumProcessor>.SerializeTest(processor, sd, supportedTypes, new[]
-			{
-				new SerializeTestData()
-				{
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), 101),
-						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
-						new SerializationThrowingValue(typeof(SerializationException), "ABC"),
-						// The underlying value of the enum is not valid to the serialization definition.
-						new SerializationThrowingValue(typeof(SerializationException), EnumPosition.First),
-						new SerializationThrowingValue(typeof(SerializationException), EnumDifficultyMode.Easy),
-						new SerializationThrowingValue(typeof(SerializationException), EnumGameModifierFlags.Modifier1),
-					},
-				},
-				new SerializeTestData()
-				{
-					supportedTypes = new List<Type>() { typeof(string) },
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), 101),
-						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
-						new SerializationThrowingValue(typeof(SerializationException), "ABC"),
-					},
-					passingValues = new List<SerializeValue>()
-					{
-						// The underlying type of the enum isn't supported, so its value is written as a number in a string.
-						new SerializeValue(typeof(string), EnumPosition.First),
-						new SerializeValue(typeof(string), EnumDifficultyMode.Easy),
-						new SerializeValue(typeof(string), EnumGameModifierFlags.Modifier1),
-					}
-				},
-				new SerializeTestData()
-				{
-					supportedTypes = new List<Type>() { typeof(int) },
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), 101),
-						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
-						new SerializationThrowingValue(typeof(SerializationException), "ABC"),
-					},
-					passingValues = new List<SerializeValue>()
-					{
-						new SerializeValue(typeof(int), EnumPosition.First),
-						new SerializeValue(typeof(int), EnumDifficultyMode.Easy),
-						new SerializeValue(typeof(int), EnumGameModifierFlags.Modifier1)
-					}
-				},
-				new SerializeTestData()
-				{
-					supportedTypes = new List<Type>() { typeof(byte) },
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), 101),
-						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
-						new SerializationThrowingValue(typeof(SerializationException), "ABC"),
-						// The underlying type of these enum values cannot be converted down.
-						new SerializationThrowingValue(typeof(SerializationException), EnumDifficultyMode.Easy),
-						new SerializationThrowingValue(typeof(SerializationException), EnumGameModifierFlags.Modifier1),
-					},
-					passingValues = new List<SerializeValue>()
-					{
-						new SerializeValue(typeof(byte), EnumPosition.First),
-					}
-				},
-				new SerializeTestData()
-				{
-					supportedTypes = new List<Type>() { typeof(byte), typeof(int), typeof(string) },
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), 101),
-						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
-						new SerializationThrowingValue(typeof(SerializationException), "ABC")
-					},
-					passingValues = new List<SerializeValue>()
-					{
-						new SerializeValue(typeof(byte), EnumPosition.First),
-						new SerializeValue(typeof(int), EnumDifficultyMode.Easy),
-						new SerializeValue(typeof(int), EnumGameModifierFlags.Modifier1),
-					}
-				},
-			});
-
-			// Adding enum alias support.
-			processor.AliasFeature = enumAliasFeature;
-			GenericSerializationProcessorTester<EnumProcessor>.SerializeTest(processor, sd, supportedTypes, new[]
-			{
-				new SerializeTestData()
-				{
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), 101),
-						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
-						new SerializationThrowingValue(typeof(SerializationException), "ABC"),
-						// The underlying value of the enum is not valid to the serialization definition.
-						new SerializationThrowingValue(typeof(SerializationException), EnumPosition.First),
-						new SerializationThrowingValue(typeof(SerializationException), EnumDifficultyMode.Easy),
-						new SerializationThrowingValue(typeof(SerializationException), EnumGameModifierFlags.Modifier1),
-					},
-				},
-				new SerializeTestData()
-				{
-					supportedTypes = new List<Type>() { typeof(string) },
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), 101),
-						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
-						new SerializationThrowingValue(typeof(SerializationException), "ABC"),
-					},
-					passingValues = new List<SerializeValue>()
-					{
-						// This enum has no string representation, and its underlying type isn't supported, so its value is written as a number in a string.
-						new SerializeValue(typeof(string), EnumPosition.First),
-						new SerializeValue(typeof(string), EnumDifficultyMode.Easy),
-						new SerializeValue(typeof(string), EnumGameModifierFlags.Modifier1)
-					}
-				},
-				new SerializeTestData()
-				{
-					supportedTypes = new List<Type>() { typeof(int) },
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), 101),
-						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
-						new SerializationThrowingValue(typeof(SerializationException), "ABC"),
-					},
-					passingValues = new List<SerializeValue>()
-					{
-						new SerializeValue(typeof(int), EnumPosition.First), // Byte is not supported, so value is promoted to int.
-						new SerializeValue(typeof(int), EnumDifficultyMode.Easy),
-						new SerializeValue(typeof(int), EnumGameModifierFlags.Modifier1)
-					}
-				},
-				new SerializeTestData()
-				{
-					supportedTypes = new List<Type>() { typeof(byte) },
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), 101),
-						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
-						new SerializationThrowingValue(typeof(SerializationException), "ABC"),
-						// The underlying type of these enum values cannot be converted down.
-						new SerializationThrowingValue(typeof(SerializationException), EnumDifficultyMode.Easy),
-						new SerializationThrowingValue(typeof(SerializationException), EnumGameModifierFlags.Modifier1),
-					},
-					passingValues = new List<SerializeValue>()
-					{
-						new SerializeValue(typeof(byte), EnumPosition.First),
-					}
-				},
-				new SerializeTestData()
-				{
-					supportedTypes = new List<Type>() { typeof(byte), typeof(int), typeof(string) },
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), 101),
-						new SerializationThrowingValue(typeof(SerializationException), string.Empty),
-						new SerializationThrowingValue(typeof(SerializationException), "ABC")
-					},
-					passingValues = new List<SerializeValue>()
-					{
-						new SerializeValue(typeof(byte), EnumPosition.First),
-						new SerializeValue(typeof(string), EnumDifficultyMode.Easy),
-						new SerializeValue(typeof(string), EnumGameModifierFlags.Modifier1),
-					}
-				},
-			});
+			Assert.Throws<SerializationException>(() => processor.TrySerialize(Plain.Hard, new SerializationContext(CreateDefinition(typeof(byte))), out _), "An int can't be written as a byte without losing values.");
 		}
 
 		[Test]
-		public void DeserializeTest()
+		public void NameOrAliasIsWrittenWithTheAliasFeature()
 		{
-			HashSet<Type> supportedTypes = new HashSet<Type>();
-			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			sd.SetProcessors(new IProcessor[]
-			{
-				new ExactMatchProcessor(), // Add this processor so that serialized values are accepted by the serialization definition.
-				new PrimitiveTypeProcessor() // Processing values to an appropriately supported type by the serialization definition.
-			});
+			Assert.AreEqual("First", Serialize(true, Named.First, typeof(string), typeof(int)));
+			Assert.AreEqual("second-value", Serialize(true, Named.Second, typeof(string), typeof(int)));
+			Assert.AreEqual("All", Serialize(true, Modifiers.AllModifiersActive, typeof(string), typeof(int)));
+		}
 
+		[Test]
+		public void CombinationOfFlagsIsWrittenWithTheirAliases()
+		{
+			Assert.AreEqual("Mod1, Modifier3", Serialize(true, Modifiers.Modifier1 | Modifiers.Modifier3, typeof(string), typeof(int)));
+		}
+
+		[Test]
+		public void StringMarkingIsIgnoredWithoutTheAliasFeatureOrStringSupport()
+		{
+			Assert.AreEqual(1, Serialize(false, Named.Second, typeof(string), typeof(int)));
+			Assert.AreEqual(1, Serialize(true, Named.Second, typeof(int)));
+		}
+
+		[Test]
+		public void UndefinedValuesRoundTrip([Values(false, true)] bool aliases)
+		{
+			Assert.AreEqual((Plain)42, Deserialize(aliases, typeof(Plain), Serialize(aliases, (Plain)42, typeof(int), typeof(string))));
+			Assert.AreEqual((Named)42, Deserialize(aliases, typeof(Named), Serialize(aliases, (Named)42, typeof(int), typeof(string))));
+		}
+		#endregion
+
+		#region Deserialization
+		[Test]
+		public void NamesAreRead([Values(false, true)] bool aliases)
+		{
+			Assert.AreEqual(Plain.Easy, Deserialize(aliases, typeof(Plain), "Easy"));
+			Assert.AreEqual(Named.Second, Deserialize(aliases, typeof(Named), "Second"), "The original name is still read when it has an alias.");
+		}
+
+		[Test]
+		public void AliasesAreReadWithTheAliasFeature()
+		{
+			Assert.AreEqual(Named.Second, Deserialize(true, typeof(Named), "second-value"));
+			Assert.AreEqual(Modifiers.AllModifiersActive, Deserialize(true, typeof(Modifiers), "All"));
+			AssertThrows(false, typeof(Named), "second-value");
+		}
+
+		[Test]
+		public void NamesAreCaseSensitive([Values(false, true)] bool aliases)
+		{
+			AssertThrows(aliases, typeof(Plain), "easy");
+			AssertThrows(aliases, typeof(Named), "second");
+		}
+
+		[Test]
+		public void AliasesAreCaseSensitive()
+		{
+			AssertThrows(true, typeof(Named), "SECOND-VALUE");
+		}
+
+		[TestCase(1, Plain.Easy)]
+		[TestCase(42L, (Plain)42)]
+		[TestCase(-1, (Plain)(-1))]
+		[TestCase("3", Plain.Hard)]
+		[TestCase("42", (Plain)42)]
+		public void NumbersAreReadEvenWhenUndefined(object data, Plain expected)
+		{
+			Assert.AreEqual(expected, Deserialize(false, typeof(Plain), data));
+			Assert.AreEqual(expected, Deserialize(true, typeof(Plain), data));
+		}
+
+		[Test]
+		public void NumberAtTheEdgeOfTheUnderlyingTypeIsRead()
+		{
+			Assert.AreEqual((Position)255, Deserialize(false, typeof(Position), 255));
+			Assert.AreEqual((Position)255, Deserialize(false, typeof(Position), "255"));
+		}
+
+		[TestCase(300)]
+		[TestCase(-1)]
+		[TestCase(300L)]
+		[TestCase("300")]
+		[TestCase("-1")]
+		public void NumberThatDoesntFitTheUnderlyingTypeThrows(object data)
+		{
+			// Rather than cutting it off, e.g. 300 into 44.
+			AssertThrows(false, typeof(Position), data);
+			AssertThrows(true, typeof(Position), data);
+		}
+
+		[Test]
+		public void EmptyStringThrows([Values(false, true)] bool aliases)
+		{
+			AssertThrows(aliases, typeof(Plain), string.Empty);
+			AssertThrows(aliases, typeof(Named), string.Empty);
+		}
+
+		[TestCase("Easy, Hard")]
+		[TestCase("Easy,Hard")]
+		[TestCase("1, 2")]
+		public void CombinationOfNonFlagsValuesThrows(string data)
+		{
+			AssertThrows(false, typeof(Plain), data);
+			AssertThrows(true, typeof(Plain), data);
+		}
+
+		[Test]
+		public void CombinationOfFlagsIsRead()
+		{
+			Assert.AreEqual(Modifiers.Modifier1 | Modifiers.Modifier2, Deserialize(false, typeof(Modifiers), "Modifier1, Modifier2"));
+			Assert.AreEqual(Modifiers.Modifier1 | Modifiers.Modifier2, Deserialize(true, typeof(Modifiers), "Mod1, Modifier2"));
+			Assert.AreEqual(Modifiers.AllModifiersActive, Deserialize(true, typeof(Modifiers), "Mod1, Mod2, Modifier3"));
+			Assert.AreEqual((Modifiers)64, Deserialize(false, typeof(Modifiers), 64));
+		}
+
+		[Test]
+		public void UnknownNameInACombinationThrows()
+		{
+			AssertThrows(false, typeof(Modifiers), "Mod1, Mod2", "Aliases aren't known without the alias feature.");
+			AssertThrows(true, typeof(Modifiers), "Mod1, Mod3");
+		}
+
+		[Test]
+		public void DataThatIsntANameOrAWholeNumberIsNotAccepted()
+		{
+			EnumProcessor processor = CreateProcessor(true);
+			SerializationContext context = new SerializationContext(CreateDefinition(typeof(string), typeof(int)));
+
+			Assert.IsFalse(processor.TryDeserialize(typeof(Plain), 1.5, context, out _));
+			Assert.IsFalse(processor.TryDeserialize(typeof(Plain), 1f, context, out _), "A floating point number isn't an integral type, even when whole.");
+			Assert.IsFalse(processor.TryDeserialize(typeof(Plain), 'A', context, out _), "A char holds a character, not a number, so it isn't read as the character's code.");
+			Assert.IsFalse(processor.TryDeserialize(typeof(Plain), null, context, out _), "Null is left to the null value processor.");
+			Assert.IsFalse(processor.TryDeserialize(typeof(int), 1, context, out _), "Only enum targets are accepted.");
+		}
+
+		[Test]
+		public void CharIntoAnEnumThrowsASerializationException()
+		{
+			// Through the serializer, no processor accepts it.
+			SerializationContext context = new SerializationContext(new JsonSerializationDefinition());
+			Assert.Throws<SerializationException>(() => Serializer.Deserialize(typeof(Plain), 'A', context));
+			Assert.Throws<SerializationException>(() => Serializer.Deserialize(typeof(Plain), '\u0001', context));
+		}
+		#endregion
+
+		[Test]
+		public void AnInvalidFormatIsRejectedWithTheValue()
+		{
 			EnumProcessor processor = new EnumProcessor();
-			
-			GenericDeserializationProcessorTester<EnumProcessor>.DeserializeTests(processor, sd, new []
-			{
-				new DeserializeTestData()
-				{
-					throwingValues = new List<DeserializationThrowingValue>()
-					{
-						new DeserializationThrowingValue(typeof(ArgumentNullException), null, null),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(Enum), null),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(Enum), 101),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(int), 101),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(string), "ABC"),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(EnumDifficultyMode), 101f),	// Not an integral type
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(EnumDifficultyMode), "Medium"),	// Unknown name
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(EnumGameModifierFlags), "Mod1"),	// Unknown name - no alias support
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(EnumGameModifierFlags), "Mod1, Mod2"), // Unknown names - no alias support
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(EnumGameModifierFlags), "Modifier1, Mod2"),	// Unknown name - no alias support.
-					},
-					passingValues = new List<DeserializeValue>()
-					{
-						new DeserializeValue(typeof(EnumDifficultyMode), -1),
-						new DeserializeValue(typeof(EnumDifficultyMode), 1),
-						new DeserializeValue(typeof(EnumDifficultyMode), "1"),
-						new DeserializeValue(typeof(EnumDifficultyMode), "-1"),
-						new DeserializeValue(typeof(EnumDifficultyMode), "Easy"),
-						new DeserializeValue(typeof(EnumPosition), "None"),
-						new DeserializeValue(typeof(EnumGameModifierFlags), 1 << 1),
-						new DeserializeValue(typeof(EnumGameModifierFlags), "Modifier1"),
-						new DeserializeValue(typeof(EnumGameModifierFlags), "Modifier1, Modifier2")
-					}
-				}
-			});
 
-			processor.AliasFeature = new EnumAliasFeature<JsonEnumStringAttribute, JsonEnumAliasAttribute>();
-			GenericDeserializationProcessorTester<EnumProcessor>.DeserializeTests(processor, sd, new []
-			{
-				new DeserializeTestData()
-				{
-					throwingValues = new List<DeserializationThrowingValue>()
-					{
-						new DeserializationThrowingValue(typeof(ArgumentNullException), null, null),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(Enum), null),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(Enum), 101),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(int), 101),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(string), "ABC"),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(EnumDifficultyMode), "Medium"), // Unknown name
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(EnumDifficultyMode), 101f),	// Not an integral type
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(EnumGameModifierFlags), "Mod1, Mod2, Mod3"),	// Unknown alias
-					},
-					passingValues = new List<DeserializeValue>()
-					{
-						new DeserializeValue(typeof(EnumDifficultyMode), -1),	// Unknown value, but converted to anonymous value withing the enum
-						new DeserializeValue(typeof(EnumDifficultyMode), "-1"),	// Unknown value, but converted to anonymous value withing the enum
-						new DeserializeValue(typeof(EnumDifficultyMode), 1),
-						new DeserializeValue(typeof(EnumDifficultyMode), "1"),
-						new DeserializeValue(typeof(EnumDifficultyMode), "Easy"),
-						new DeserializeValue(typeof(EnumPosition), "None"),
-						new DeserializeValue(typeof(EnumGameModifierFlags), 1 << 1),
-						new DeserializeValue(typeof(EnumGameModifierFlags), "Modifier1"),
-						new DeserializeValue(typeof(EnumGameModifierFlags), "Mod1"),
-						new DeserializeValue(typeof(EnumGameModifierFlags), "Mod1, Modifier2"),
-						new DeserializeValue(typeof(EnumGameModifierFlags), "Mod1, Mod2, Modifier3"),
-						new DeserializeValue(typeof(EnumGameModifierFlags), "All"),
-					}
-				}
-			});
+			ArgumentOutOfRangeException exception = Assert.Throws<ArgumentOutOfRangeException>(() => processor.Format = "Q");
+			Assert.AreEqual("value", exception.ParamName);
+			Assert.AreEqual("Q", exception.ActualValue);
+			Assert.AreEqual("G", processor.Format, "The format is left unchanged.");
 		}
 	}
 }

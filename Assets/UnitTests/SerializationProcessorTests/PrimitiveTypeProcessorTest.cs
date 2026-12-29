@@ -174,5 +174,65 @@ namespace Tests
 			Assert.AreEqual(true, Processor.DeserializeValue(definition, typeof(bool), 1));
 			Assert.AreEqual(false, Processor.DeserializeValue(definition, typeof(bool), 0));
 		}
+
+		private static IEnumerable<TestCaseData> InvalidValues()
+		{
+			yield return new TestCaseData(typeof(int), "abc").SetName("InvalidValueThrowsASerializationException(int, not a number)");
+			yield return new TestCaseData(typeof(int), "7.5").SetName("InvalidValueThrowsASerializationException(int, text with a fraction)");
+			yield return new TestCaseData(typeof(int), 1.5).SetName("InvalidValueThrowsASerializationException(int, fraction)");
+			yield return new TestCaseData(typeof(int), 1L << 40).SetName("InvalidValueThrowsASerializationException(int, too large)");
+			yield return new TestCaseData(typeof(byte), 300L).SetName("InvalidValueThrowsASerializationException(byte, too large)");
+			yield return new TestCaseData(typeof(byte), -1L).SetName("InvalidValueThrowsASerializationException(byte, negative)");
+			yield return new TestCaseData(typeof(long), 1e40).SetName("InvalidValueThrowsASerializationException(long, too large)");
+			yield return new TestCaseData(typeof(float), "abc").SetName("InvalidValueThrowsASerializationException(float, not a number)");
+			yield return new TestCaseData(typeof(float), 1e40).SetName("InvalidValueThrowsASerializationException(float, too large)");
+			yield return new TestCaseData(typeof(float), -1e40).SetName("InvalidValueThrowsASerializationException(float, too large negative)");
+			yield return new TestCaseData(typeof(float), 3.5e38).SetName("InvalidValueThrowsASerializationException(float, just above its range)");
+			yield return new TestCaseData(typeof(float), "1e40").SetName("InvalidValueThrowsASerializationException(float, too large in text)");
+			yield return new TestCaseData(typeof(bool), "abc").SetName("InvalidValueThrowsASerializationException(bool, not a boolean)");
+		}
+
+		[TestCaseSource(nameof(InvalidValues))]
+		public void InvalidValueThrowsASerializationException(Type targetType, object value)
+		{
+			ISerializationDefinition definition = CreateDefinition(typeof(long), typeof(double), typeof(string), typeof(bool));
+
+			SerializationException exception = Assert.Throws<SerializationException>(() => Processor.DeserializeValue(definition, targetType, value));
+			StringAssert.Contains(targetType.Name, exception.Message);
+		}
+
+		[Test]
+		public void LenientValuesAreStillAccepted()
+		{
+			ISerializationDefinition definition = CreateDefinition(typeof(long), typeof(double), typeof(string), typeof(bool));
+
+			Assert.AreEqual(7, Processor.DeserializeValue(definition, typeof(int), 7.0), "A whole number given as a floating point number.");
+			Assert.AreEqual(7, Processor.DeserializeValue(definition, typeof(int), "7"));
+			Assert.AreEqual(1, Processor.DeserializeValue(definition, typeof(int), true));
+			Assert.AreEqual(true, Processor.DeserializeValue(definition, typeof(bool), "1"));
+			Assert.AreEqual(false, Processor.DeserializeValue(definition, typeof(bool), "0"));
+			Assert.AreEqual(true, Processor.DeserializeValue(definition, typeof(bool), "true"));
+		}
+
+		[Test]
+		public void FloatAtTheEdgesOfItsRangeIsAccepted()
+		{
+			ISerializationDefinition definition = CreateDefinition(typeof(long), typeof(double), typeof(string), typeof(bool));
+
+			Assert.AreEqual(float.MaxValue, Processor.DeserializeValue(definition, typeof(float), (double)float.MaxValue));
+			Assert.AreEqual(0f, Processor.DeserializeValue(definition, typeof(float), 1e-50), "Too small for a float only loses precision.");
+			Assert.AreEqual(float.PositiveInfinity, Processor.DeserializeValue(definition, typeof(float), double.PositiveInfinity), "An infinite value stays infinite.");
+			Assert.AreEqual(float.NegativeInfinity, Processor.DeserializeValue(definition, typeof(float), double.NegativeInfinity));
+			Assert.IsNaN((float)Processor.DeserializeValue(definition, typeof(float), double.NaN));
+		}
+
+		[Test]
+		public void PostProcessValueRejectsAFloatThatIsTooLarge()
+		{
+			Assert.Throws<SerializationException>(() => SerializationUtilities.PostProcessValue<float>(1e40));
+			Assert.Throws<SerializationException>(() => SerializationUtilities.PostProcessValue<float?>(1e40));
+			Assert.AreEqual(float.PositiveInfinity, SerializationUtilities.PostProcessValue<float>(double.PositiveInfinity));
+			Assert.AreEqual(float.MaxValue, SerializationUtilities.PostProcessValue<float>((double)float.MaxValue));
+		}
 	}
 }

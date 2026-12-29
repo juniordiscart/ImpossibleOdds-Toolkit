@@ -58,7 +58,7 @@ namespace ImpossibleOdds.Serialization.Processors
 				for (int index = 0; index < sourceValues.Count; ++index)
 				{
 					object processedValue = Serializer.Serialize(sourceValues[index], context);
-					SerializationUtilities.InsertInList(processedValues, collectionInfo, index, processedValue, context.Definition.FormatProvider);
+					SerializationUtilities.InsertInList(processedValues, collectionInfo, index, processedValue);
 				}
 			}
 
@@ -89,11 +89,13 @@ namespace ImpossibleOdds.Serialization.Processors
 				return null;
 			}
 
-			// Arrays are treated differently.
+			// The accepted target type may be an interface, e.g. IList<T>, for which another type is created.
+			// Arrays are sized to the data.
+			SerializationUtilities.TryGetSequenceInstanceType(targetType, out Type instanceType);
 			IList targetCollection =
-				targetType.IsArray ?
-				Array.CreateInstance(targetType.GetElementType(), ((IList)dataToDeserialize).Count) :
-				(IList)Activator.CreateInstance(targetType, true);
+				instanceType.IsArray ?
+				Array.CreateInstance(instanceType.GetElementType(), ((IList)dataToDeserialize).Count) :
+				(IList)Activator.CreateInstance(instanceType, true);
 
 			DeserializeInto(targetCollection, dataToDeserialize, context);
 			return targetCollection;
@@ -126,6 +128,9 @@ namespace ImpossibleOdds.Serialization.Processors
 			IList targetValues = (IList)deserializationTarget;
 			ListCollectionTypeInfo collectionInfo = SerializationUtilities.GetCollectionTypeInfo(targetValues);
 
+			// The data replaces the contents of the target, rather than being merged with them.
+			SerializationUtilities.ClearForDeserialization(targetValues, sourceValues.Count);
+
 			if (ParallelProcessingFeature.ShouldProcessInParallel(context, sourceValues.Count))
 			{
 				DeserializeInParallel(sourceValues, targetValues, collectionInfo, context);
@@ -134,8 +139,8 @@ namespace ImpossibleOdds.Serialization.Processors
 			{
 				for (int index = 0; index < sourceValues.Count; ++index)
 				{
-					object processedValue = collectionInfo.PostProcessValue(Serializer.Deserialize(collectionInfo.elementType, sourceValues[index], context), context.Definition.FormatProvider);
-					SerializationUtilities.InsertInList(targetValues, collectionInfo, index, processedValue, context.Definition.FormatProvider);
+					object processedValue = collectionInfo.PostProcessValue(Serializer.Deserialize(collectionInfo.elementType, sourceValues[index], context));
+					SerializationUtilities.InsertInList(targetValues, collectionInfo, index, processedValue);
 				}
 			}
 		}
@@ -151,7 +156,7 @@ namespace ImpossibleOdds.Serialization.Processors
 
 			for (int index = 0; index < results.Length; ++index)
 			{
-				SerializationUtilities.InsertInList(processedValues, collectionInfo, index, results[index], context.Definition.FormatProvider);
+				SerializationUtilities.InsertInList(processedValues, collectionInfo, index, results[index]);
 			}
 		}
 
@@ -162,11 +167,11 @@ namespace ImpossibleOdds.Serialization.Processors
 		private void DeserializeInParallel(IList sourceValues, IList targetValues, ListCollectionTypeInfo collectionInfo, in SerializationContext context)
 		{
 			object[] results = new object[sourceValues.Count];
-			ParallelProcessingFeature.ProcessIndices(context, results.Length, (index, workerContext) => results[index] = collectionInfo.PostProcessValue(Serializer.Deserialize(collectionInfo.elementType, sourceValues[index], workerContext), workerContext.Definition.FormatProvider));
+			ParallelProcessingFeature.ProcessIndices(context, results.Length, (index, workerContext) => results[index] = collectionInfo.PostProcessValue(Serializer.Deserialize(collectionInfo.elementType, sourceValues[index], workerContext)));
 
 			for (int index = 0; index < results.Length; ++index)
 			{
-				SerializationUtilities.InsertInList(targetValues, collectionInfo, index, results[index], context.Definition.FormatProvider);
+				SerializationUtilities.InsertInList(targetValues, collectionInfo, index, results[index]);
 			}
 		}
 
@@ -188,8 +193,8 @@ namespace ImpossibleOdds.Serialization.Processors
 			targetType.ThrowIfNull(nameof(targetType));
 			definition.ThrowIfNull(nameof(definition));
 
-			// Check if the target implements the general IList interface, if not, we can just skip it altogether.
-			return typeof(IList).IsAssignableFrom(targetType) && (dataToDeserialize is null or IList);
+			// Only accepted when a list can be created for the target type, so that another processor may handle it otherwise.
+			return SerializationUtilities.TryGetSequenceInstanceType(targetType, out _) && (dataToDeserialize is null or IList);
 		}
 		
 		/// <summary>
@@ -199,7 +204,8 @@ namespace ImpossibleOdds.Serialization.Processors
 		{
 			definition.ThrowIfNull(nameof(definition));
 
-			return (deserializationTarget != null) && CanDeserialize(deserializationTarget.GetType(), dataToDeserialize, definition);
+			// The target exists already, so whether one could be created for its type doesn't matter.
+			return (deserializationTarget is IList) && (dataToDeserialize is null or IList);
 		}
 	}
 }

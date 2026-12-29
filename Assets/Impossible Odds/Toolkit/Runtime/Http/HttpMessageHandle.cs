@@ -44,6 +44,12 @@ namespace ImpossibleOdds.Http
 		public string Error { get; private set; }
 
 		/// <summary>
+		/// The exception thrown while processing the response, if any. The request is considered failed in that case,
+		/// and the response is null.
+		/// </summary>
+		public Exception ProcessingException { get; private set; }
+
+		/// <summary>
 		/// True when the request has completed, failed, or was stopped before receiving a response.
 		/// </summary>
 		public bool IsDone => isCompleted || IsStopped;
@@ -54,7 +60,7 @@ namespace ImpossibleOdds.Http
 		public bool IsStopped { get; private set; }
 
 		/// <summary>
-		/// True if an error occurred while sending the request.
+		/// True if an error occurred while sending the request, or while processing its response.
 		/// </summary>
 		public bool IsError
 		{
@@ -134,6 +140,23 @@ namespace ImpossibleOdds.Http
 			}
 
 			isCompleted = true;
+		}
+
+		/// <summary>
+		/// Marks the completed handle as failed, because its response could not be processed.
+		/// </summary>
+		/// <param name="exception">The exception thrown while processing the response.</param>
+		internal void MarkProcessingFailed(Exception exception)
+		{
+			exception.ThrowIfNull(nameof(exception));
+
+			isError = true;
+			ProcessingException = exception;
+			Response = null;
+			if (string.IsNullOrEmpty(Error))
+			{
+				Error = exception.Message;
+			}
 		}
 
 		/// <summary>

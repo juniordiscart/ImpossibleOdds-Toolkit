@@ -1,11 +1,14 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using ImpossibleOdds.Http;
 using ImpossibleOdds.Weblink;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Networking;
 using UnityEngine.TestTools;
 
 namespace Tests.Weblink
@@ -35,16 +38,78 @@ namespace Tests.Weblink
 			public string URL => "http://127.0.0.1:9/";
 		}
 
-		[HttpURLObject, HttpHeaderObject]
-		public class UrlAndHeaderRequest : IHttpGetRequest
+		[HttpResponseType(typeof(TestHttpResponse))]
+		public class PlainGetRequest : IHttpGetRequest
 		{
-			[HttpURLField("query")]
-			public string query = "urlValue";
+			public string URL => UnreachableUrl;
+		}
 
-			[HttpHeaderField("header")]
-			public string header = "headerValue";
+		[HttpResponseType(typeof(TestHttpResponse))]
+		public class TextureRequest : IHttpGetTextureRequest
+		{
+			public string URL => UnreachableUrl;
+		}
 
-			public string URL => "http://localhost/path";
+		[HttpResponseType(typeof(TestHttpResponse))]
+		public class AudioClipRequest : IHttpGetAudioClipRequest
+		{
+			public string URL => UnreachableUrl;
+			public AudioType AudioType => AudioType.WAV;
+		}
+
+		[HttpResponseType(typeof(TestHttpResponse))]
+		public class AssetBundleRequest : IHttpGetAssetBundleRequest
+		{
+			public string URL => UnreachableUrl;
+		}
+
+		[HttpResponseType(typeof(TestHttpResponse))]
+		public class PostRequest : IHttpPostRequest
+		{
+			public string URL => UnreachableUrl;
+		}
+
+		[HttpResponseType(typeof(TestHttpResponse))]
+		public class PutStringRequest : IHttpPutStringRequest
+		{
+			public string URL => UnreachableUrl;
+			public string PutData => "<config value=\"ä\"/>";
+		}
+
+		[HttpResponseType(typeof(TestHttpResponse))]
+		public class PutBinaryRequest : IHttpPutBinaryRequest
+		{
+			public string URL => UnreachableUrl;
+			public byte[] PutData => new byte[] { 0, 1, 2, 255 };
+		}
+
+		[HttpResponseType(typeof(TestHttpResponse))]
+		public class TestDeleteRequest : IHttpDeleteRequest
+		{
+			public string URL => UnreachableUrl;
+		}
+
+		/// <summary>
+		/// Implements only the base request interface, which doesn't say how the request should be sent.
+		/// </summary>
+		[HttpResponseType(typeof(TestHttpResponse))]
+		public class UnmappedRequest : IHttpRequest
+		{
+			public string URL => UnreachableUrl;
+		}
+
+		[HttpResponseType(typeof(TestHttpResponse))]
+		public class TestMultiPartRequest : IHttpMultiPartPostRequest
+		{
+			public List<IMultipartFormSection> sections = new List<IMultipartFormSection>()
+			{
+				new MultipartFormDataSection("field", "value"),
+				new MultipartFormFileSection("file", new byte[] { 1, 2, 3 }, "file.bin", "application/octet-stream")
+			};
+
+			public string URL => UnreachableUrl;
+
+			public IEnumerable<IMultipartFormSection> FormSections => sections;
 		}
 
 		/// <summary>
@@ -156,20 +221,6 @@ namespace Tests.Weblink
 		}
 
 		[UnityTest]
-		public IEnumerator StopAllStopsAndDisposesEveryPendingRequest()
-		{
-			HttpMessageHandle handleA = messenger.SendRequest(new TestHttpRequest(UnreachableUrl));
-			HttpMessageHandle handleB = messenger.SendRequest(new TestHttpRequest(UnreachableUrl));
-			messenger.StopAll();
-
-			Assert.AreEqual(0, messenger.Count);
-			Assert.IsTrue(handleA.IsStopped && handleB.IsStopped);
-			Assert.IsNull(handleA.WebRequest);
-			Assert.IsNull(handleB.WebRequest);
-			yield return null;
-		}
-
-		[UnityTest]
 		public IEnumerator RequestSentAgainAfterStopIsOnlyCompletedByItsOwnWebRequest()
 		{
 			int completedCount = 0;
@@ -196,6 +247,68 @@ namespace Tests.Weblink
 			Assert.IsInstanceOf<TestHttpResponse>(resentHandle.Response);
 		}
 
+		private static IEnumerable<TestCaseData> RequestTypeCases()
+		{
+			yield return new TestCaseData(typeof(PlainGetRequest), UnityWebRequest.kHttpVerbGET, typeof(DownloadHandlerBuffer));
+			yield return new TestCaseData(typeof(TextureRequest), UnityWebRequest.kHttpVerbGET, typeof(DownloadHandlerTexture));
+			yield return new TestCaseData(typeof(AudioClipRequest), UnityWebRequest.kHttpVerbGET, typeof(DownloadHandlerAudioClip));
+			yield return new TestCaseData(typeof(AssetBundleRequest), UnityWebRequest.kHttpVerbGET, typeof(DownloadHandlerAssetBundle));
+			yield return new TestCaseData(typeof(PostRequest), UnityWebRequest.kHttpVerbPOST, typeof(DownloadHandlerBuffer));
+			yield return new TestCaseData(typeof(TestMultiPartRequest), UnityWebRequest.kHttpVerbPOST, typeof(DownloadHandlerBuffer));
+			yield return new TestCaseData(typeof(PutStringRequest), UnityWebRequest.kHttpVerbPUT, typeof(DownloadHandlerBuffer));
+			yield return new TestCaseData(typeof(PutBinaryRequest), UnityWebRequest.kHttpVerbPUT, typeof(DownloadHandlerBuffer));
+			// Unity's own DELETE request has no download handler, which would lose the response body.
+			yield return new TestCaseData(typeof(TestDeleteRequest), UnityWebRequest.kHttpVerbDELETE, typeof(DownloadHandlerBuffer));
+		}
+
+		[TestCaseSource(nameof(RequestTypeCases))]
+		public void RequestInterfaceDeterminesMethodAndResponseHandling(Type requestType, string expectedMethod, Type expectedDownloadHandler)
+		{
+			HttpMessageHandle handle = messenger.SendRequest((IHttpRequest)Activator.CreateInstance(requestType));
+
+			Assert.AreEqual(expectedMethod, handle.WebRequest.method);
+			Assert.AreEqual(expectedDownloadHandler, handle.WebRequest.downloadHandler.GetType());
+		}
+
+		[Test]
+		public void UnmappedRequestTypeIsRejected()
+		{
+			UnmappedRequest request = new UnmappedRequest();
+
+			Assert.Throws<HttpException>(() => messenger.SendRequest(request));
+			Assert.IsFalse(messenger.IsPending(request));
+		}
+
+		[Test]
+		public void PutDataIsUploadedAsIs()
+		{
+			PutStringRequest stringRequest = new PutStringRequest();
+			HttpMessageHandle stringHandle = messenger.SendRequest(stringRequest);
+			CollectionAssert.AreEqual(Encoding.UTF8.GetBytes(stringRequest.PutData), stringHandle.WebRequest.uploadHandler.data);
+
+			PutBinaryRequest binaryRequest = new PutBinaryRequest();
+			HttpMessageHandle binaryHandle = messenger.SendRequest(binaryRequest);
+			CollectionAssert.AreEqual(binaryRequest.PutData, binaryHandle.WebRequest.uploadHandler.data);
+		}
+
+		[Test]
+		public void MultiPartRequestIsSentAsMultipartFormData()
+		{
+			HttpMessageHandle handle = messenger.SendRequest(new TestMultiPartRequest());
+
+			Assert.IsNotNull(handle.WebRequest.uploadHandler);
+			StringAssert.StartsWith("multipart/form-data", handle.WebRequest.uploadHandler.contentType);
+		}
+
+		[Test]
+		public void MultiPartRequestWithoutFormSectionsFailsBeforeSending()
+		{
+			TestMultiPartRequest request = new TestMultiPartRequest() { sections = null };
+
+			Assert.Throws<HttpException>(() => messenger.SendRequest(request));
+			Assert.IsFalse(messenger.IsPending(request));
+		}
+
 		[Test]
 		public void SendingRequestWithoutResponseTypeFailsBeforeSending()
 		{
@@ -204,18 +317,30 @@ namespace Tests.Weblink
 		}
 
 		[Test]
-		public void UrlFieldsGoInTheUrlAndHeaderFieldsInTheHeaders()
+		public void SendingAPendingRequestAgainReturnsItsHandle()
 		{
-			HttpMessenger.DefaultMessageConfigurator configurator = new HttpMessenger.DefaultMessageConfigurator();
-			UrlAndHeaderRequest request = new UrlAndHeaderRequest();
+			TestHttpRequest request = new TestHttpRequest(UnreachableUrl);
+			HttpMessageHandle first = messenger.SendRequest(request);
+			HttpMessageHandle second = messenger.SendRequest(request);
 
-			string url = configurator.GenerateRequestUrl(request);
-			StringAssert.Contains("query=urlValue", url);
-			StringAssert.DoesNotContain("header", url);
+			Assert.AreSame(first, second);
+			Assert.AreEqual(1, messenger.Count);
+		}
 
-			IDictionary headers = configurator.GenerateRequestHeaders(request);
-			Assert.AreEqual("headerValue", headers["header"]);
-			Assert.IsFalse(headers.Contains("query"));
+		[Test]
+		public void ConfiguratorCannotBeSwitchedWhileRequestsArePending()
+		{
+			PassThroughConfigurator original = (PassThroughConfigurator)messenger.MessageConfigurator;
+			TestHttpRequest request = new TestHttpRequest(UnreachableUrl);
+			messenger.SendRequest(request);
+
+			Assert.Throws<HttpException>(() => messenger.MessageConfigurator = new PassThroughConfigurator());
+			Assert.AreSame(original, messenger.MessageConfigurator);
+
+			messenger.Stop(request);
+			PassThroughConfigurator replacement = new PassThroughConfigurator();
+			messenger.MessageConfigurator = replacement;
+			Assert.AreSame(replacement, messenger.MessageConfigurator);
 		}
 
 		private static IEnumerator WaitUntilDone(HttpMessageHandle handle)

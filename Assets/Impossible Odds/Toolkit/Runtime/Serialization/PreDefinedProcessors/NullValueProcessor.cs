@@ -4,8 +4,7 @@ namespace ImpossibleOdds.Serialization.Processors
 {
 	/// <summary>
 	/// A deserialization processor that handles null values.
-	/// If the target is a nullable type, null will be returned, otherwise, if the target
-	/// is a value type, the default value for that type will be set on the target.
+	/// If the target type can hold null, null is returned. Otherwise, e.g. for an int, a <see cref="SerializationException"/> is thrown.
 	/// </summary>
 	public class NullValueProcessor : IDeserializationProcessor
 	{
@@ -27,7 +26,13 @@ namespace ImpossibleOdds.Serialization.Processors
 		/// </summary>
 		protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
 		{
-			return targetType.IsValueType ? SerializationUtilities.CreateInstance(targetType) : null;
+			// Like other serializers, a null value isn't silently replaced by a default value.
+			if (!SerializationUtilities.IsNullableType(targetType))
+			{
+				throw new SerializationException($"A null value can't be deserialized into type {targetType.Name}, as it can't hold null.");
+			}
+
+			return null;
 		}
 
 		/// <summary>

@@ -67,11 +67,11 @@ namespace ImpossibleOdds
 
 			if ((i < 0) || (i >= list.Count))
 			{
-				throw new ArgumentOutOfRangeException($"Parameter {nameof(i)} has value {i}, while the list has size {list.Count}.");
+				throw new ArgumentOutOfRangeException(nameof(i), i, $"The index is outside of the list, which has size {list.Count}.");
 			}
 			else if ((j < 0) || (j >= list.Count))
 			{
-				throw new ArgumentOutOfRangeException($"Parameter {nameof(j)} has value {j}, while the list has size {list.Count}.");
+				throw new ArgumentOutOfRangeException(nameof(j), j, $"The index is outside of the list, which has size {list.Count}.");
 			}
 
 			(list[i], list[j]) = (list[j], list[i]);
@@ -271,9 +271,11 @@ namespace ImpossibleOdds
 		public static bool TryFindIndex<TElement>(this TElement[] arr, TElement match, out int index)
 		{
 			arr.ThrowIfNull(nameof(arr));
+			EqualityComparer<TElement> comparer = EqualityComparer<TElement>.Default;
 			for (int i = 0; i < arr.Length; ++i)
 			{
-				if (!arr[i].Equals(match))
+				// The default comparer handles null entries, and doesn't box value types.
+				if (!comparer.Equals(arr[i], match))
 				{
 					continue;
 				}

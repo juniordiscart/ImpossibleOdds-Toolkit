@@ -31,8 +31,33 @@ namespace ImpossibleOdds.Xml.Processors
 				return false;
 			}
 
-			result = Deserialize((XElement)dataToDeserialize);
+			XElement xmlData = (XElement)dataToDeserialize;
+			ThrowIfComponentIsNil(xmlData);
+			try
+			{
+				result = Deserialize(xmlData);
+			}
+			catch (Exception e) when ((e is FormatException) || (e is OverflowException))
+			{
+				// The components are read as XML numbers, which refuse fractions, values out of range and text that isn't a number.
+				throw new SerializationException($"A value of type {typeof(TPrimitive).Name} can't be deserialized, as one of its components isn't a valid number for it.", e);
+			}
+
 			return true;
+		}
+
+		/// <summary>
+		/// Like any other value type, a component can't hold a null value. Checked here, so that it's reported as such rather than as a format error.
+		/// </summary>
+		private void ThrowIfComponentIsNil(XElement xmlData)
+		{
+			foreach (string key in Keys)
+			{
+				if (XmlUtilities.IsNil(xmlData.Element(key)))
+				{
+					throw new SerializationException($"A value of type {typeof(TPrimitive).Name} can't be deserialized, as its component '{key}' is null.");
+				}
+			}
 		}
 
 		/// <summary>

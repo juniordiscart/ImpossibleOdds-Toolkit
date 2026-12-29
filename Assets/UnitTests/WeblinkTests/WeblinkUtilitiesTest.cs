@@ -13,6 +13,16 @@ namespace Tests.Weblink
 			{ }
 		}
 
+		[TestCase(typeof(TestRequest), typeof(TestResponse))]
+		[TestCase(typeof(InheritingTestRequest), typeof(TestResponse))]
+		[TestCase(typeof(OverridingTestRequest), typeof(DerivedTestResponse))]
+		[TestCase(typeof(UntypedTestRequest), null)]
+		public void ResponseTypeIsResolvedFromTheRequestType(Type requestType, Type expectedResponseType)
+		{
+			Assert.AreEqual(expectedResponseType, WeblinkUtilities.GetResponseType<TestResponseTypeAttribute>(requestType));
+			Assert.AreEqual(expectedResponseType != null, WeblinkUtilities.IsResponseTypeDefined<TestResponseTypeAttribute>(requestType));
+		}
+
 		[Test]
 		public void ResponseTypeIsResolvedPerAttributeType()
 		{
@@ -28,16 +38,12 @@ namespace Tests.Weblink
 			Assert.IsFalse(WeblinkUtilities.IsResponseTypeDefined<TestResponseTypeAttribute>(typeof(OtherOnlyTestRequest)));
 		}
 
-		[Test]
-		public void ResponseTypeIsInheritedFromBaseRequest()
+		[TestCase(typeof(string))]
+		[TestCase(typeof(IWeblinkResponse))]
+		[TestCase(typeof(AbstractTestResponse))]
+		public void ResponseTypeAttributeRejectsTypesThatCannotBeInstantiatedAsResponse(Type responseType)
 		{
-			Assert.AreEqual(typeof(TestResponse), WeblinkUtilities.GetResponseType<TestResponseTypeAttribute>(typeof(InheritingTestRequest)));
-		}
-
-		[Test]
-		public void ResponseTypeOnDerivedRequestTakesPrecedence()
-		{
-			Assert.AreEqual(typeof(DerivedTestResponse), WeblinkUtilities.GetResponseType<TestResponseTypeAttribute>(typeof(OverridingTestRequest)));
+			Assert.Throws<WeblinkException>(() => new TestResponseTypeAttribute(responseType));
 		}
 
 		[Test]

@@ -7,6 +7,10 @@ using NUnit.Framework;
 
 namespace Tests
 {
+	/// <summary>
+	/// Null list entries and dictionary values are always written, as an element marked with xsi:nil, and read back as null.
+	/// Null members are covered by <see cref="XmlNullMemberTest"/>.
+	/// </summary>
 	public class XmlNilTest
 	{
 		private static readonly XName NilKey = XNamespace.Get("http://www.w3.org/2001/XMLSchema-instance") + "nil";
@@ -22,12 +26,6 @@ namespace Tests
 		public class NilOwner
 		{
 			[XmlElement]
-			public string Text;
-
-			[XmlElement]
-			public NilEntry Entry;
-
-			[XmlElement]
 			public List<NilEntry> Entries;
 
 			[XmlListElement(EntryName = "Name")]
@@ -35,6 +33,12 @@ namespace Tests
 
 			[XmlElement]
 			public Dictionary<string, NilEntry> Lookup;
+
+			[XmlElement]
+			public List<int> Numbers;
+
+			[XmlElement]
+			public Dictionary<string, int> Counts;
 		}
 
 		private static T RoundTrip<T>(T source, out XElement serialized)
@@ -50,21 +54,13 @@ namespace Tests
 		}
 
 		[Test]
-		public void NullStringListEntryRoundTripsAsNull()
+		public void NullListEntryIsWrittenAsNilAndAnEmptyOneIsNot()
 		{
-			List<string> result = RoundTrip(new List<string> { "a", null, "c" }, out XElement serialized);
+			List<string> result = RoundTrip(new List<string> { "a", null, "" }, out XElement serialized);
 
 			Assert.IsTrue(IsNil(serialized.Elements().ElementAt(1)));
-			CollectionAssert.AreEqual(new[] { "a", null, "c" }, result);
-		}
-
-		[Test]
-		public void EmptyStringListEntryStaysEmpty()
-		{
-			List<string> result = RoundTrip(new List<string> { "a", "", "c" }, out XElement serialized);
-
-			Assert.IsFalse(IsNil(serialized.Elements().ElementAt(1)));
-			CollectionAssert.AreEqual(new[] { "a", "", "c" }, result);
+			Assert.IsFalse(IsNil(serialized.Elements().ElementAt(2)));
+			CollectionAssert.AreEqual(new[] { "a", null, "" }, result);
 		}
 
 		[Test]
@@ -87,50 +83,21 @@ namespace Tests
 		}
 
 		[Test]
-		public void NullDictionaryValueRoundTripsAsNull()
+		public void NullDictionaryValueIsWrittenAsNilAndAnEmptyOneIsNot()
 		{
 			Dictionary<string, string> result = RoundTrip(new Dictionary<string, string> { { "a", null }, { "b", "" }, { "c", "x" } }, out XElement serialized);
 
 			Assert.IsTrue(IsNil(serialized.Element("a")));
+			Assert.IsFalse(IsNil(serialized.Element("b")));
 			Assert.IsNull(result["a"]);
 			Assert.AreEqual("", result["b"]);
 			Assert.AreEqual("x", result["c"]);
 		}
 
 		[Test]
-		public void NullElementMembersRoundTripAsNull()
+		public void NilEntriesAreKeptWhenReadingADocument()
 		{
-			NilOwner result = RoundTrip(new NilOwner(), out XElement serialized);
-
-			Assert.IsTrue(IsNil(serialized.Element("Text")));
-			Assert.IsTrue(IsNil(serialized.Element("Entry")));
-			Assert.IsNull(result.Text);
-			Assert.IsNull(result.Entry);
-		}
-
-		[Test]
-		public void EmptyStringElementMemberStaysEmpty()
-		{
-			NilOwner result = RoundTrip(new NilOwner { Text = "" }, out XElement serialized);
-
-			Assert.IsFalse(IsNil(serialized.Element("Text")));
-			Assert.AreEqual("", result.Text);
-		}
-
-		[Test]
-		public void NilElementOverwritesExistingValue()
-		{
-			// A nil element is present in the data: unlike a missing element, it sets the member to null.
-			NilOwner target = new NilOwner { Text = "keep?", Entry = new NilEntry { Id = 5 } };
-			XmlProcessor.Deserialize(target, "<NilOwner xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Text xsi:nil=\"true\" /><Entry xsi:nil=\"1\" /></NilOwner>");
-
-			Assert.IsNull(target.Text);
-			Assert.IsNull(target.Entry);
-		}
-
-		[Test]
-		public void NullsRoundTripThroughDocument()
-		{
+			// Reading text only keeps what the target type consumes: the nil markers must survive that.
 			NilOwner source = new NilOwner
 			{
 				Entries = new List<NilEntry> { new NilEntry { Id = 1 }, null, new NilEntry { Id = 3 } },
@@ -138,18 +105,22 @@ namespace Tests
 				Lookup = new Dictionary<string, NilEntry> { { "a", null }, { "b", new NilEntry { Id = 2 } } }
 			};
 
-			string xml = XmlProcessor.Serialize(source);
-			NilOwner result = XmlProcessor.Deserialize<NilOwner>(xml);
+			NilOwner result = XmlProcessor.Deserialize<NilOwner>(XmlProcessor.Serialize(source));
 
-			StringAssert.Contains("xsi:nil=\"true\"", xml);
-			Assert.IsNull(result.Text);
-			Assert.IsNull(result.Entry);
 			Assert.AreEqual(3, result.Entries.Count);
 			Assert.IsNull(result.Entries[1]);
 			Assert.AreEqual(3, result.Entries[2].Id);
 			CollectionAssert.AreEqual(new[] { "x", null }, result.Names);
 			Assert.IsNull(result.Lookup["a"]);
 			Assert.AreEqual(2, result.Lookup["b"].Id);
+		}
+
+		[TestCase("<Numbers><Entry>1</Entry><Entry xsi:nil=\"true\" /></Numbers>", TestName = "NilIntoValueTypeEntryThrows(list entry)")]
+		[TestCase("<Counts><a>1</a><b xsi:nil=\"true\" /></Counts>", TestName = "NilIntoValueTypeEntryThrows(dictionary value)")]
+		public void NilIntoValueTypeEntryThrows(string content)
+		{
+			const string Xsi = "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"";
+			Assert.Throws<SerializationException>(() => XmlProcessor.Deserialize<NilOwner>($"<NilOwner {Xsi}>{content}</NilOwner>"));
 		}
 	}
 }

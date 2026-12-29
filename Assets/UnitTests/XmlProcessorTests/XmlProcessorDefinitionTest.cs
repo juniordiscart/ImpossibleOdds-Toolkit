@@ -123,24 +123,16 @@ namespace Tests
 		}
 
 		[Test]
-		public void AcceptsAnXmlDefinition([ValueSource(nameof(Cases))] DefinitionCase testCase)
+		public void ChecksAcceptOnlyAnXmlDefinition([ValueSource(nameof(Cases))] DefinitionCase testCase)
 		{
-			XmlSerializationDefinition definition = new XmlSerializationDefinition();
-			Assert.IsTrue(testCase.CanSerialize(definition), "The value is expected to be accepted for serialization.");
-			Assert.IsTrue(testCase.CanDeserialize(definition), "The data is expected to be accepted for deserialization.");
-		}
+			XmlSerializationDefinition xmlDefinition = new XmlSerializationDefinition();
+			Assert.IsTrue(testCase.CanSerialize(xmlDefinition), "The value is expected to be accepted for serialization with an XML definition.");
+			Assert.IsTrue(testCase.CanDeserialize(xmlDefinition), "The data is expected to be accepted for deserialization with an XML definition.");
 
-		[Test]
-		public void ChecksRejectADefinitionThatIsNotAnXmlDefinition([ValueSource(nameof(Cases))] DefinitionCase testCase)
-		{
-			ISerializationDefinition definition = NonXmlDefinition();
-			Assert.IsFalse(testCase.CanSerialize(definition), "The value is not expected to be accepted for serialization.");
-			Assert.IsFalse(testCase.CanDeserialize(definition), "The data is not expected to be accepted for deserialization.");
-		}
+			ISerializationDefinition otherDefinition = NonXmlDefinition();
+			Assert.IsFalse(testCase.CanSerialize(otherDefinition), "The value is not expected to be accepted for serialization with another definition.");
+			Assert.IsFalse(testCase.CanDeserialize(otherDefinition), "The data is not expected to be accepted for deserialization with another definition.");
 
-		[Test]
-		public void ChecksRequireADefinition([ValueSource(nameof(Cases))] DefinitionCase testCase)
-		{
 			Assert.Throws<ArgumentNullException>(() => testCase.CanSerialize(null));
 			Assert.Throws<ArgumentNullException>(() => testCase.CanDeserialize(null));
 		}
@@ -157,19 +149,6 @@ namespace Tests
 			{
 				Assert.IsFalse(toTargetProcessor.TryDeserialize(testCase.Target, testCase.Data, context), "The data is not expected to be applied onto the target.");
 			}
-		}
-
-		[Test]
-		public void CDataProcessorWorksWithTheCDataDefinition()
-		{
-			// The CDATA definition isn't an XML definition, and is the one this processor works with.
-			ISerializationDefinition definition = new XmlSerializationDefinition().CDataSerializationDefinition;
-			XmlCDataProcessor processor = new XmlCDataProcessor();
-
-			Assert.IsTrue(processor.CanSerialize("text", definition));
-			Assert.IsTrue(processor.CanDeserialize(typeof(string), "text", definition));
-			Assert.Throws<ArgumentNullException>(() => processor.CanSerialize("text", null));
-			Assert.Throws<ArgumentNullException>(() => processor.CanDeserialize(typeof(string), "text", null));
 		}
 	}
 }

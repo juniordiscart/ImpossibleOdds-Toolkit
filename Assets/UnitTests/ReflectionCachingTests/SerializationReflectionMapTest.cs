@@ -143,25 +143,20 @@ namespace Tests
 			CollectionAssert.AreEqual(new[] { "a", "b", "c", "d", "e" }, Names(members));
 		}
 
-		[Test]
-		public void UniqueMembersKeepKeylessXmlMembers()
+		// Members without a key write to their own name, so they never share a location.
+		[TestCase(typeof(XmlKeylessProbe), typeof(AbstractXmlMemberAttribute), new[] { "a", "b", "c", "d", "e" })]
+		[TestCase(typeof(JsonKeylessProbe), typeof(JsonFieldAttribute), new[] { "a", "b", "c" })]
+		public void UniqueMembersKeepEveryKeylessMember(Type type, Type attributeType, string[] expected)
 		{
-			ISerializableMember[] members = SerializationUtilities.GetTypeMap(typeof(XmlKeylessProbe)).GetUniqueSerializableMembers(typeof(AbstractXmlMemberAttribute));
-			CollectionAssert.AreEqual(new[] { "a", "b", "c", "d", "e" }, Names(members));
-		}
-
-		[Test]
-		public void UniqueMembersKeepKeylessJsonMembers()
-		{
-			ISerializableMember[] members = SerializationUtilities.GetTypeMap(typeof(JsonKeylessProbe)).GetUniqueSerializableMembers(typeof(JsonFieldAttribute));
-			CollectionAssert.AreEqual(new[] { "a", "b", "c" }, Names(members));
+			ISerializableMember[] members = SerializationUtilities.GetTypeMap(type).GetUniqueSerializableMembers(attributeType);
+			CollectionAssert.AreEqual(expected, Names(members));
 		}
 
 		[Test]
 		public void UniqueMembersKeepSameKeyOfDifferentKind()
 		{
 			ISerializableMember[] members = SerializationUtilities.GetTypeMap(typeof(XmlSameKeyDifferentKind)).GetUniqueSerializableMembers(typeof(AbstractXmlMemberAttribute));
-			Assert.AreEqual(2, members.Length);
+			CollectionAssert.AreEqual(new[] { "attribute", "element" }, Names(members));
 		}
 
 		[Test]
@@ -210,18 +205,6 @@ namespace Tests
 		}
 
 		[Test]
-		public void SerializableFieldGetAndSet()
-		{
-			ISerializableMember member = SerializationUtilities.GetTypeMap(typeof(JsonKeylessProbe)).GetSerializableMembers(typeof(JsonFieldAttribute)).Single(m => m.Member.Name == "b");
-			JsonKeylessProbe probe = new JsonKeylessProbe();
-			member.SetValue(probe, 7);
-			Assert.AreEqual(7, probe.b);
-			Assert.AreEqual(7, member.GetValue(probe));
-			Assert.AreEqual(typeof(int), member.MemberType);
-			Assert.IsInstanceOf<JsonFieldAttribute>(member.Attribute);
-		}
-
-		[Test]
 		public void OverriddenPropertyWithOnlyGetterCanStillBeSet()
 		{
 			ISerializableMember[] members = SerializationUtilities.GetTypeMap(typeof(PropertyGetterOverride)).GetSerializableMembers(typeof(JsonFieldAttribute));
@@ -234,10 +217,11 @@ namespace Tests
 		}
 
 		[Test]
-		public void GetterOnlyPropertyIsSerialized()
+		public void GetterOnlyPropertyIsASerializableMember()
 		{
-			string json = JsonProcessor.Serialize(new ComputedProperty());
-			StringAssert.Contains("\"Computed\":42", json);
+			ISerializableMember[] members = SerializationUtilities.GetTypeMap(typeof(ComputedProperty)).GetSerializableMembers(typeof(JsonFieldAttribute));
+			Assert.AreEqual(1, members.Length);
+			Assert.AreEqual(42, members[0].GetValue(new ComputedProperty()));
 		}
 
 		[Test]
@@ -265,28 +249,6 @@ namespace Tests
 			Assert.IsTrue(map.TryGetRequiredMemberInfo(requiredNotNull, typeof(JsonRequiredAttribute), out IRequiredSerializableMember info));
 			Assert.IsTrue(info.RequiredParameterAttribute.NullCheck);
 			Assert.IsFalse(map.TryGetRequiredMemberInfo(optional, typeof(JsonRequiredAttribute), out _));
-		}
-
-		[Test]
-		public void RequiredMembersAreEnforcedWhenDeserializing()
-		{
-			Assert.Catch(() => JsonProcessor.Deserialize<RequiredProbe>("{\"requiredNotNull\":\"x\"}"));
-			Assert.Catch(() => JsonProcessor.Deserialize<RequiredProbe>("{\"required\":\"a\",\"requiredNotNull\":null}"));
-
-			RequiredProbe result = JsonProcessor.Deserialize<RequiredProbe>("{\"required\":null,\"requiredNotNull\":\"x\"}");
-			Assert.AreEqual("x", result.requiredNotNull);
-		}
-
-		[Test]
-		public void XmlRoundTripKeepsKeylessMembers()
-		{
-			XmlKeylessProbe source = new XmlKeylessProbe() { a = 1, b = 2, c = 3, d = 4, e = 5 };
-			string xml = XmlProcessor.Serialize(source);
-			StringAssert.Contains("<b>2</b>", xml);
-			StringAssert.Contains("e=\"5\"", xml);
-
-			XmlKeylessProbe result = XmlProcessor.Deserialize<XmlKeylessProbe>(xml);
-			Assert.AreEqual(new[] { 1, 2, 3, 4, 5 }, new[] { result.a, result.b, result.c, result.d, result.e });
 		}
 	}
 }

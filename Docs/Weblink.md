@@ -81,6 +81,8 @@ private void MyResponseHandle(MyRequest request, MyResponse response, IWeblinkMe
 
 A callback method is also invoked for responses that derive from the type it's interested in. Callbacks are invoked for failed messages as well, in which case the response may be `null`.
 
+Callback objects can register or remove other callback objects, or themselves, while being invoked. An object registered while the callbacks are invoked is only notified of later messages, and an object removed while the callbacks are invoked isn't notified anymore, also when it was still to be notified of the current message.
+
 This callback mechanism can easily be implemented using the `InvokeResponseCallback` method found in the static `WeblinkUtilities` class. It takes a target object (the object interested in receiving a callback) and the completed message handle. It will scan the target object for methods marked with the callback attribute and invoke any for which the response type matches. An exception thrown by one of these methods is logged, and doesn't prevent the remaining ones from being invoked.
 
 [Logo]: ./Images/ImpossibleOddsLogo.png

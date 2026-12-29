@@ -341,7 +341,7 @@ How the values are chosen:
 
 **Important note**: cyclic dependencies, and rules that can't be satisfied, are not allowed. For example, a script with `[ExecuteAt(10)]` that has to execute before a script with `[ExecuteAt(5)]`. In that case an error is logged that names the scripts involved, and no execution order values are changed until the conflict is fixed.
 
-**Another note**: these attributes are only valid for classes that derive from `MonoBehaviour`, as Unity's script execution order only applies to them. A rule that refers to a script Unity can't assign an execution order to is ignored, and a warning is logged. This is the case for abstract classes, and for classes whose file name doesn't match their class name.
+**Another note**: these attributes are only valid for classes that derive from `MonoBehaviour`, as Unity's script execution order only applies to them. A rule that refers to a script Unity can't assign an execution order to is ignored, and a warning is logged, while the script's other rules still apply. This is the case for classes that don't derive from `MonoBehaviour`, abstract classes, classes whose file name doesn't match their class name, and a script that refers to itself.
 
 **Inheritance**: a class inherits these attributes from its base class. A subclass of `MyBehaviour` above executes at 66 as well. However, a rule that refers to a class applies only to that exact class, not to its subclasses: `[ExecuteAfter(typeof(MyBehaviour))]` says nothing about the subclasses of `MyBehaviour`.
 

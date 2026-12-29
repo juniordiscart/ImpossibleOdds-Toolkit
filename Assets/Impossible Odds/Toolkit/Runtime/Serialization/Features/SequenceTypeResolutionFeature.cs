@@ -19,6 +19,12 @@ namespace ImpossibleOdds.Serialization
                 throw new ArgumentException($"{nameof(SequenceTypeResolutionFeature)} requires parameter {nameof(typeOfTypeResolutionAttribute)} to implement {nameof(ISequenceTypeResolutionParameter)}.");
             }
 
+            // Negative values are reserved: an index override of -1 means that the index of this feature is used.
+            if (typeResolutionIndex < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(typeResolutionIndex), typeResolutionIndex, "The index at which type information is stored can't be negative.");
+            }
+
             TypeResolutionAttribute = typeOfTypeResolutionAttribute;
             TypeResolutionIndex = typeResolutionIndex;
         }
@@ -64,7 +70,7 @@ namespace ImpossibleOdds.Serialization
 
                 // Process the value on the attribute and try to match it with the entry in the source data.
                 object processedValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
-                processedValue = sourceCollectionInfo.PostProcessValue(Serializer.Serialize(processedValue, context), context.Definition.FormatProvider);
+                processedValue = sourceCollectionInfo.PostProcessValue(Serializer.Serialize(processedValue, context));
 
                 if (!Equals(sourceData[index], processedValue))
                 {
@@ -112,7 +118,8 @@ namespace ImpossibleOdds.Serialization
                 // If the information was already present before this function added the type information,
                 // then the type information is assumed to be part of the object's serialized data already and won't be modified.
                 // If it was added by this function, then it should check that the type information of the most closely related type is used.
-                if ((!insertedTypeInfo.ContainsKey(index) && (serializedData[index] != null)) ||
+                // An index past the end of the data holds nothing yet: the data is grown to it when the type information is inserted.
+                if ((!insertedTypeInfo.ContainsKey(index) && (index < serializedData.Count) && (serializedData[index] != null)) ||
                     (insertedTypeInfo.ContainsKey(index) && !insertedTypeInfo[index].IsAssignableFrom(typeResolutionParameter.Target)))
                 {
                     continue;
@@ -120,7 +127,7 @@ namespace ImpossibleOdds.Serialization
 
                 object typeValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
                 typeValue = Serializer.Serialize(typeValue, context);
-                SerializationUtilities.InsertInList(serializedData, collectionInfo, index, typeValue, context.Definition.FormatProvider);
+                SerializationUtilities.InsertInList(serializedData, collectionInfo, index, typeValue);
                 insertedTypeInfo[index] = typeResolutionParameter.Target;
             }
         }

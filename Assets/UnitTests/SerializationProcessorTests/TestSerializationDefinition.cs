@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using ImpossibleOdds.Serialization;
 using ImpossibleOdds.Serialization.Processors;
@@ -14,8 +13,6 @@ namespace Tests
 		public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors { get; set; }
 
 		public HashSet<Type> SupportedTypes { get; set; }
-
-		public IFormatProvider FormatProvider { get; } = CultureInfo.InvariantCulture;
 
 		public TestSerializationDefinition()
 		{ }

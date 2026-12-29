@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 
 namespace ImpossibleOdds.Serialization.Processors
@@ -15,20 +14,20 @@ namespace ImpossibleOdds.Serialization.Processors
 		protected override IList Serialize(Color value, in SerializationContext context)
 		{
 			IList result = Configuration.CreateSequenceInstance(Size);
-			result.Add(Serializer.Serialize(value.r, context));
-			result.Add(Serializer.Serialize(value.g, context));
-			result.Add(Serializer.Serialize(value.b, context));
-			result.Add(Serializer.Serialize(value.a, context));
+			SetElement(result, 0, Serializer.Serialize(value.r, context), context);
+			SetElement(result, 1, Serializer.Serialize(value.g, context), context);
+			SetElement(result, 2, Serializer.Serialize(value.b, context), context);
+			SetElement(result, 3, Serializer.Serialize(value.a, context), context);
 			return result;
 		}
 
 		protected override Color Deserialize(IList sequenceData)
 		{
 			return new Color(
-				Convert.ToSingle(sequenceData[0]),
-				Convert.ToSingle(sequenceData[1]),
-				Convert.ToSingle(sequenceData[2]),
-				Convert.ToSingle(sequenceData[3]));
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[0]),
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[1]),
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[2]),
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[3]));
 		}
 	}
 
@@ -45,20 +44,20 @@ namespace ImpossibleOdds.Serialization.Processors
 		protected override IDictionary Serialize(Color value, in SerializationContext context)
 		{
 			IDictionary result = Configuration.CreateLookupInstance(4);
-			result.Add(Serializer.Serialize(RGBA[0], context), Serializer.Serialize(value.r, context));
-			result.Add(Serializer.Serialize(RGBA[1], context), Serializer.Serialize(value.g, context));
-			result.Add(Serializer.Serialize(RGBA[2], context), Serializer.Serialize(value.b, context));
-			result.Add(Serializer.Serialize(RGBA[3], context), Serializer.Serialize(value.a, context));
+			SetEntry(result, Serializer.Serialize(RGBA[0], context), Serializer.Serialize(value.r, context), context);
+			SetEntry(result, Serializer.Serialize(RGBA[1], context), Serializer.Serialize(value.g, context), context);
+			SetEntry(result, Serializer.Serialize(RGBA[2], context), Serializer.Serialize(value.b, context), context);
+			SetEntry(result, Serializer.Serialize(RGBA[3], context), Serializer.Serialize(value.a, context), context);
 			return result;
 		}
 
 		protected override Color Deserialize(IDictionary lookupData)
 		{
 			return new Color(
-				Convert.ToSingle(lookupData[RGBA[0]]),
-				Convert.ToSingle(lookupData[RGBA[1]]),
-				Convert.ToSingle(lookupData[RGBA[2]]),
-				Convert.ToSingle(lookupData[RGBA[3]]));
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[RGBA[0]]),
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[RGBA[1]]),
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[RGBA[2]]),
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[RGBA[3]]));
 		}
 	}
 

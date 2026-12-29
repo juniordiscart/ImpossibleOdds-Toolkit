@@ -6,7 +6,7 @@ namespace ImpossibleOdds
 	public static class StringExtensions
 	{
 		/// <summary>
-		/// Throws an ArgumentNullException if the string is null or empty. Returns the string otherwise.
+		/// Throws an ArgumentNullException if the string is null, or an ArgumentException if it's empty. Returns the string otherwise.
 		/// </summary>
 		/// <param name="argument">The string to check for null or emptiness.</param>
 		/// <param name="argumentName">The name of the string in case it is null or empty.</param>
@@ -15,14 +15,14 @@ namespace ImpossibleOdds
 		{
 			if (string.IsNullOrEmpty(argument))
 			{
-				throw (argument == null) ? new ArgumentNullException(argumentName) : new ArgumentException(argumentName);
+				throw (argument == null) ? new ArgumentNullException(argumentName) : new ArgumentException("The value can't be empty.", argumentName);
 			}
 
 			return argument;
 		}
 
 		/// <summary>
-		/// Throws an ArgumentNullException if the string is null or only contains whitespace characters. Returns the string otherwise.
+		/// Throws an ArgumentNullException if the string is null, or an ArgumentException if it's empty or only contains whitespace characters. Returns the string otherwise.
 		/// </summary>
 		/// <param name="argument">The string to check for null or whitespaces.</param>
 		/// <param name="argumentName">The name of the string in case it is null or just whitespace.</param>
@@ -31,7 +31,7 @@ namespace ImpossibleOdds
 		{
 			if (string.IsNullOrWhiteSpace(argument))
 			{
-				throw (argument == null) ? new ArgumentNullException(argumentName) : new ArgumentException(argumentName);
+				throw (argument == null) ? new ArgumentNullException(argumentName) : new ArgumentException("The value can't be empty or only contain whitespace.", argumentName);
 			}
 
 			return argument;

@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 
 namespace ImpossibleOdds.Serialization.Processors
@@ -15,19 +14,19 @@ namespace ImpossibleOdds.Serialization.Processors
 		protected override Quaternion Deserialize(IList sequenceData)
 		{
 			return new Quaternion(
-				Convert.ToSingle(sequenceData[0]),
-				Convert.ToSingle(sequenceData[1]),
-				Convert.ToSingle(sequenceData[2]),
-				Convert.ToSingle(sequenceData[3]));
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[0]),
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[1]),
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[2]),
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[3]));
 		}
 
 		protected override IList Serialize(Quaternion value, in SerializationContext context)
 		{
 			IList result = Configuration.CreateSequenceInstance(Size);
-			result.Add(Serializer.Serialize(value.x, context));
-			result.Add(Serializer.Serialize(value.y, context));
-			result.Add(Serializer.Serialize(value.z, context));
-			result.Add(Serializer.Serialize(value.w, context));
+			SetElement(result, 0, Serializer.Serialize(value.x, context), context);
+			SetElement(result, 1, Serializer.Serialize(value.y, context), context);
+			SetElement(result, 2, Serializer.Serialize(value.z, context), context);
+			SetElement(result, 3, Serializer.Serialize(value.w, context), context);
 			return result;
 		}
 	}
@@ -45,20 +44,20 @@ namespace ImpossibleOdds.Serialization.Processors
 		protected override IDictionary Serialize(Quaternion value, in SerializationContext context)
 		{
 			IDictionary result = Configuration.CreateLookupInstance(4);
-			result.Add(Serializer.Serialize(XYZW[0], context), Serializer.Serialize(value.x, context));
-			result.Add(Serializer.Serialize(XYZW[1], context), Serializer.Serialize(value.y, context));
-			result.Add(Serializer.Serialize(XYZW[2], context), Serializer.Serialize(value.z, context));
-			result.Add(Serializer.Serialize(XYZW[3], context), Serializer.Serialize(value.w, context));
+			SetEntry(result, Serializer.Serialize(XYZW[0], context), Serializer.Serialize(value.x, context), context);
+			SetEntry(result, Serializer.Serialize(XYZW[1], context), Serializer.Serialize(value.y, context), context);
+			SetEntry(result, Serializer.Serialize(XYZW[2], context), Serializer.Serialize(value.z, context), context);
+			SetEntry(result, Serializer.Serialize(XYZW[3], context), Serializer.Serialize(value.w, context), context);
 			return result;
 		}
 
 		protected override Quaternion Deserialize(IDictionary lookupData)
 		{
 			return new Quaternion(
-				Convert.ToSingle(lookupData[XYZW[0]]),
-				Convert.ToSingle(lookupData[XYZW[1]]),
-				Convert.ToSingle(lookupData[XYZW[2]]),
-				Convert.ToSingle(lookupData[XYZW[3]]));
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[XYZW[0]]),
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[XYZW[1]]),
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[XYZW[2]]),
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[XYZW[3]]));
 		}
 	}
 

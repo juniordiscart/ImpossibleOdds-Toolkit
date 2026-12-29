@@ -38,6 +38,9 @@ namespace Tests.Weblink
 	public class OtherResponse : IWeblinkResponse
 	{ }
 
+	public abstract class AbstractTestResponse : IWeblinkResponse
+	{ }
+
 	public interface ITestRequest : IWeblinkRequest
 	{ }
 

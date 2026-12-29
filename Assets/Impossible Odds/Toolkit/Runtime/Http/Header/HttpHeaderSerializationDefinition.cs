@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using ImpossibleOdds.Serialization;
 using ImpossibleOdds.Serialization.Processors;
@@ -23,9 +22,6 @@ namespace ImpossibleOdds.Http
 
 		/// <inheritdoc />
 		public HashSet<Type> SupportedTypes { get; }
-
-		/// <inheritdoc />
-		public IFormatProvider FormatProvider { get; set; } = CultureInfo.InvariantCulture;
 
 		public HttpHeaderSerializationDefinition()
 		{
@@ -55,9 +51,13 @@ namespace ImpossibleOdds.Http
 					AliasFeature = new EnumAliasFeature<HttpEnumStringAttribute, HttpEnumAliasAttribute>()
 				},
 				new PrimitiveTypeProcessor(),
+				new DecimalProcessor(),
 				new DateTimeProcessor(),
+				new TimeSpanProcessor(),
 				new VersionProcessor(),
 				new GuidProcessor(),
+				new IPAddressProcessor(),
+				new IPEndPointProcessor(),
 				new StringProcessor(),
 				new LookupProcessor(lookupConfiguration),
 				new CustomObjectLookupProcessor(lookupConfiguration, false)

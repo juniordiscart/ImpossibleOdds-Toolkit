@@ -51,26 +51,11 @@ namespace ImpossibleOdds.Json
 
 		/// <summary>
 		/// Serialization definition to alter the default behaviour of the JSON processor.
+		/// When the definition also implements <see cref="ISerializationConfigurationProvider"/>, its lookup and sequence configurations
+		/// are used to read JSON objects and arrays. Deserializing onto an existing object then only reads the members that object defines.
+		/// Otherwise, all data is read.
 		/// </summary>
 		public ISerializationDefinition SerializationDefinition
-		{
-			get;
-			set;
-		}
-
-		/// <summary>
-		/// Optional serialization configuration for lookup objects.
-		/// </summary>
-		public ILookupSerializationConfiguration LookupSerializationConfiguration
-		{
-			get;
-			set;
-		}
-
-		/// <summary>
-		/// Optional serialization configuration for sequence objects.
-		/// </summary>
-		public ISequenceSerializationConfiguration SequenceSerializationConfiguration
 		{
 			get;
 			set;

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 
 namespace ImpossibleOdds.Serialization.Processors
 {
@@ -22,22 +23,24 @@ namespace ImpossibleOdds.Serialization.Processors
         /// </summary>
         protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
         {
-            switch (dataToDeserialize)
+            // The same conversion as SerializationUtilities.PostProcessValue, e.g. a number, Guid or TimeSpan to its invariant text.
+            bool isConverted;
+            string result;
+            try
             {
-                case string str:
-                    return str;
-                case IConvertible convertible:
-                    try
-                    {
-                        return convertible.ToString(context.Definition.FormatProvider);
-                    }
-                    catch (Exception e)
-                    {
-                        throw new SerializationException($"Failed to convert the value to a value of type {nameof(String)}.", e);
-                    }
-                default:
-                    throw new SerializationException($"Failed to deserialize to a value of type {nameof(String)}.");
+                isConverted = SerializationUtilities.TryConvertToString(dataToDeserialize, CultureInfo.InvariantCulture, out result);
             }
+            catch (Exception e)
+            {
+                throw new SerializationException($"Failed to convert the value to a value of type {nameof(String)}.", e);
+            }
+
+            if (!isConverted)
+            {
+                throw new SerializationException($"Failed to deserialize to a value of type {nameof(String)}.");
+            }
+
+            return result;
         }
 
         /// <summary>
@@ -50,7 +53,7 @@ namespace ImpossibleOdds.Serialization.Processors
 
             return
                 typeof(string).IsAssignableFrom(targetType) &&
-                (dataToDeserialize is string or IConvertible);
+                SerializationUtilities.CanConvertToString(dataToDeserialize);
         }
     }
 }

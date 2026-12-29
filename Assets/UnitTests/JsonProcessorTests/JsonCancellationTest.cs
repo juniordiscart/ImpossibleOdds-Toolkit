@@ -156,7 +156,9 @@ namespace Tests
 
 		private static void AssertCancelled(Task task)
 		{
-			Assert.Catch<OperationCanceledException>(() => task.GetAwaiter().GetResult());
+			// Awaiting a cancelled task rethrows the OperationCanceledException that cancelled it, or throws a TaskCanceledException
+			// when the task never started. Both are the OperationCanceledException the documentation promises.
+			Assert.Throws(Is.InstanceOf<OperationCanceledException>(), () => task.GetAwaiter().GetResult());
 			Assert.IsTrue(task.IsCanceled, $"The task should be cancelled, but its status is {task.Status}.");
 		}
 
@@ -252,7 +254,7 @@ namespace Tests
 			EnumProcessor processor = new EnumProcessor();
 
 			// The processor is called directly, so the check happens in its nested call to the serializer.
-			Assert.Catch<OperationCanceledException>(() => processor.TrySerialize(NumericEnum.B, new SerializationContext(definition, source.Token), out _));
+			Assert.Throws<OperationCanceledException>(() => processor.TrySerialize(NumericEnum.B, new SerializationContext(definition, source.Token), out _));
 		}
 
 		[Test]

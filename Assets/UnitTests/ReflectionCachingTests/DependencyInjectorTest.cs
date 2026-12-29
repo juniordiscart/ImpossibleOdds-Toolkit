@@ -14,6 +14,101 @@ namespace Tests
 		public class StaticService
 		{ }
 
+		public class UnboundService
+		{ }
+
+		[Injectable]
+		public class InjectionOrderTarget
+		{
+			public readonly List<string> order = new List<string>();
+			public TestService methodArgument;
+
+			[Inject]
+			private TestService field = null;
+
+			private TestService property;
+
+			public TestService Field => field;
+
+			[Inject]
+			public TestService Property
+			{
+				get => property;
+				set
+				{
+					order.Add((field != null) ? "property after field" : "property before field");
+					property = value;
+				}
+			}
+
+			[Inject]
+			private void Init(TestService service)
+			{
+				order.Add(((field != null) && (property != null)) ? "method last" : "method too early");
+				methodArgument = service;
+			}
+		}
+
+		[Injectable]
+		public class InjectionBase
+		{
+			public readonly List<string> initCalls = new List<string>();
+
+			[Inject]
+			private TestService basePrivateField = null;
+
+			public TestService BasePrivateField => basePrivateField;
+
+			[Inject]
+			public virtual void Init(TestService service)
+			{
+				initCalls.Add("base");
+			}
+		}
+
+		[Injectable]
+		public class InjectionDerived : InjectionBase
+		{
+			// Not marked itself: the injection attribute is inherited from the base definition.
+			public override void Init(TestService service)
+			{
+				initCalls.Add("derived");
+			}
+		}
+
+		[Injectable]
+		public class PropertyBase
+		{
+			[Inject]
+			public virtual TestService Service { get; set; }
+		}
+
+		[Injectable]
+		public class GetterOnlyOverride : PropertyBase
+		{
+			public int getCount;
+
+			// Only overrides the getter: the setter of the base declaration still exists.
+			public override TestService Service
+			{
+				get
+				{
+					++getCount;
+					return base.Service;
+				}
+			}
+		}
+
+		[Injectable]
+		public class UnboundTarget
+		{
+			[Inject]
+			public UnboundService field;
+
+			[Inject]
+			public UnboundService Property { get; set; }
+		}
+
 		[Injectable]
 		public class ConstructorTarget
 		{
@@ -102,6 +197,9 @@ namespace Tests
 
 			[Inject("ui"), Inject("hud")]
 			public TestService namedField;
+
+			[Inject("ui", "hud")]
+			public TestService sharedNamesField;
 		}
 
 		[Injectable]
@@ -156,14 +254,104 @@ namespace Tests
 				Assert.AreSame(service, component.uiField);
 				Assert.IsNull(component.unnamedField);
 
-				// An invalid identifier is rejected before a component is added.
+				// An invalid identifier is rejected before a component is added. Whitespace is as invalid as for the injector itself.
 				Assert.Throws<ArgumentException>(() => gameObject.AddComponentAndInject<InjectableComponent>(CreateContainer(service), string.Empty));
+				Assert.Throws<ArgumentException>(() => gameObject.AddComponentAndInject<InjectableComponent>(CreateContainer(service), "  "));
 				Assert.AreEqual(1, gameObject.GetComponents<InjectableComponent>().Length);
 			}
 			finally
 			{
 				UnityEngine.Object.DestroyImmediate(gameObject);
 			}
+		}
+
+		[TestCase(false)]
+		[TestCase(true)]
+		public void GameObjectInjectionIncludesChildrenOnlyWhenAsked(bool includeChildren)
+		{
+			TestService service = new TestService();
+			UnityEngine.GameObject parent = new UnityEngine.GameObject();
+			UnityEngine.GameObject child = new UnityEngine.GameObject();
+			try
+			{
+				child.transform.SetParent(parent.transform);
+				InjectableComponent parentComponent = parent.AddComponent<InjectableComponent>();
+				InjectableComponent childComponent = child.AddComponent<InjectableComponent>();
+
+				parent.Inject(CreateContainer(service), includeChildren);
+
+				Assert.AreSame(service, parentComponent.unnamedField);
+				if (includeChildren)
+				{
+					Assert.AreSame(service, childComponent.unnamedField);
+				}
+				else
+				{
+					Assert.IsNull(childComponent.unnamedField);
+				}
+			}
+			finally
+			{
+				UnityEngine.Object.DestroyImmediate(parent);
+			}
+		}
+
+		[Test]
+		public void FieldsThenPropertiesThenMethodsAreInjected()
+		{
+			TestService service = new TestService();
+			InjectionOrderTarget target = new InjectionOrderTarget();
+			DependencyInjector.Inject(CreateContainer(service), target);
+
+			Assert.AreSame(service, target.Field, "Private fields are injected.");
+			Assert.AreSame(service, target.Property);
+			Assert.AreSame(service, target.methodArgument);
+			CollectionAssert.AreEqual(new[] { "property after field", "method last" }, target.order);
+		}
+
+		[Test]
+		public void InheritedMembersAreInjectedAndAnOverriddenMethodOnlyOnce()
+		{
+			TestService service = new TestService();
+			InjectionDerived target = new InjectionDerived();
+			DependencyInjector.Inject(CreateContainer(service), target);
+
+			Assert.AreSame(service, target.BasePrivateField, "A private field of the base type is injected.");
+			CollectionAssert.AreEqual(new[] { "derived" }, target.initCalls, "Only the override is invoked, once.");
+		}
+
+		[Test]
+		public void AnOverrideWithOnlyAGetterIsInjectedThroughTheBaseSetter()
+		{
+			TestService service = new TestService();
+			GetterOnlyOverride target = new GetterOnlyOverride();
+			DependencyInjector.Inject(CreateContainer(service), target);
+
+			Assert.AreSame(service, target.Service);
+			Assert.AreEqual(1, target.getCount, "The value is read through the override.");
+		}
+
+		[Test]
+		public void UnboundFieldsAndPropertiesAreLeftUntouched()
+		{
+			UnboundService preset = new UnboundService();
+			UnboundTarget target = new UnboundTarget() { field = preset, Property = preset };
+			DependencyInjector.Inject(CreateContainer(new TestService()), target);
+
+			Assert.AreSame(preset, target.field);
+			Assert.AreSame(preset, target.Property);
+		}
+
+		[Test]
+		public void InstanceInjectionLeavesStaticMembersAlone()
+		{
+			DependencyContainer container = new DependencyContainer();
+			container.Register(new InstanceBinding<StaticService>(new StaticService()));
+			DependencyInjector.Inject(container, new StaticDerived());
+
+			Assert.IsNull(StaticBase.baseField);
+			Assert.AreEqual(0, StaticBase.baseInitCount);
+			Assert.AreEqual(0, StaticDerived.derivedInitCount);
 		}
 
 		[Injectable]
@@ -259,10 +447,11 @@ namespace Tests
 		public void StaticInjectionValidatesTheInjectionId()
 		{
 			DependencyContainer container = new DependencyContainer();
-			Assert.Catch<ArgumentException>(() => DependencyInjector.InjectStatic(container, null, typeof(StaticBase)));
-			Assert.Catch<ArgumentException>(() => DependencyInjector.InjectStatic(container, " ", typeof(StaticBase)));
-			Assert.Catch<ArgumentException>(() => DependencyInjector.InjectStaticAll(container, string.Empty));
-			Assert.Catch<ArgumentException>(() => DependencyInjector.InjectStaticAll(container, null));
+			Assert.Throws<ArgumentNullException>(() => DependencyInjector.InjectStatic(container, null, typeof(StaticBase)));
+			Assert.Throws<ArgumentException>(() => DependencyInjector.InjectStatic(container, " ", typeof(StaticBase)));
+			Assert.Throws<ArgumentException>(() => DependencyInjector.InjectStaticAll(container, string.Empty));
+			Assert.Throws<ArgumentNullException>(() => DependencyInjector.InjectStaticAll(container, null));
+			Assert.AreEqual(0, StaticBase.baseInitCount, "Nothing is injected when the identifier is rejected.");
 		}
 
 		private static DependencyContainer CreateContainer(TestService service)
@@ -330,21 +519,6 @@ namespace Tests
 		}
 
 		[Test]
-		public void InjectionStillWorksAfterClearingCaches()
-		{
-			TestService service = new TestService();
-			DependencyInjector.ClearCaches();
-
-			InjectableGeneric<int> injectable = new InjectableGeneric<int>();
-			DependencyInjector.Inject(CreateContainer(service), injectable);
-			Assert.AreSame(service, injectable.field);
-
-			NotInjectableGeneric<string> notInjectable = new NotInjectableGeneric<string>();
-			DependencyInjector.Inject(CreateContainer(service), notInjectable);
-			Assert.IsNull(notInjectable.field);
-		}
-
-		[Test]
 		public void InjectStaticAllInjectsEachStaticMemberOnce()
 		{
 			int generated = 0;
@@ -355,7 +529,8 @@ namespace Tests
 				return new StaticService();
 			}));
 
-			Assert.DoesNotThrow(() => DependencyInjector.InjectStaticAll(container));
+			// Also visits the open generic StaticOpenGeneric<T>, which is skipped rather than throwing.
+			DependencyInjector.InjectStaticAll(container);
 
 			Assert.IsNotNull(StaticBase.baseField);
 			Assert.AreEqual(1, StaticBase.baseInitCount, "The static method of the base type is invoked once, not again for the derived type.");
@@ -390,7 +565,7 @@ namespace Tests
 		}
 
 		[Test]
-		public void MultipleInjectAttributesMergeTheirIds()
+		public void InjectionNamesOfOneOrSeveralAttributesAreCombined()
 		{
 			TestService service = new TestService();
 			DependencyContainer container = CreateContainer(service);
@@ -399,16 +574,19 @@ namespace Tests
 			DependencyInjector.Inject(container, unnamed);
 			Assert.AreSame(service, unnamed.field);
 			Assert.IsNull(unnamed.namedField);
+			Assert.IsNull(unnamed.sharedNamesField);
 
 			MultipleAttributesTarget ui = new MultipleAttributesTarget();
 			DependencyInjector.Inject(container, "ui", ui);
 			Assert.AreSame(service, ui.field);
 			Assert.AreSame(service, ui.namedField);
+			Assert.AreSame(service, ui.sharedNamesField);
 
 			MultipleAttributesTarget hud = new MultipleAttributesTarget();
 			DependencyInjector.Inject(container, "hud", hud);
 			Assert.IsNull(hud.field);
 			Assert.AreSame(service, hud.namedField);
+			Assert.AreSame(service, hud.sharedNamesField);
 		}
 
 		[Test]

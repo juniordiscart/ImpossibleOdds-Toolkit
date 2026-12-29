@@ -78,25 +78,6 @@ namespace Tests
 		}
 
 		[Test]
-		public void FindsMembersAcrossTypeChainIncludingPrivateBaseMembers()
-		{
-			MemberInfo[] members = Find(typeof(DerivedClass));
-			CollectionAssert.AreEquivalent(
-				new[]
-				{
-					"BaseClass.basePrivateField",
-					"BaseClass.hiddenField",
-					"DerivedClass.hiddenField",
-					"DerivedClass.derivedField",
-					"DerivedClass.VirtualProperty",
-					"DerivedClass.GetterOnlyOverride",
-					"DerivedClass.VirtualMethod",
-					"BaseClass.BasePrivateMethod",
-				},
-				Describe(members));
-		}
-
-		[Test]
 		public void OverriddenMembersAreOnlyReturnedOnceAsTheMostDerivedImplementation()
 		{
 			MemberInfo[] members = Find(typeof(MostDerivedClass));
@@ -108,20 +89,19 @@ namespace Tests
 			Assert.AreEqual(1, members.Count(m => m.Name == nameof(BaseClass.GetterOnlyOverride)));
 		}
 
-		[Test]
-		public void HiddenFieldsAreBothReturned()
+		// Private members of base types are included, hidden fields are both kept, and unmarked members are left out.
+		[TestCase(TypeReflectionUtilities.DefaultMemberTypes, new[]
 		{
-			MemberInfo[] members = Find(typeof(DerivedClass), MemberTypes.Field);
-			Assert.AreEqual(2, members.Count(m => m.Name == "hiddenField"));
-		}
-
-		[Test]
-		public void MemberTypeFilterIsRespected()
+			"BaseClass.basePrivateField", "BaseClass.hiddenField", "DerivedClass.derivedField", "DerivedClass.hiddenField",
+			"DerivedClass.GetterOnlyOverride", "DerivedClass.VirtualProperty",
+			"BaseClass.BasePrivateMethod", "DerivedClass.VirtualMethod"
+		})]
+		[TestCase(MemberTypes.Field, new[] { "BaseClass.basePrivateField", "BaseClass.hiddenField", "DerivedClass.derivedField", "DerivedClass.hiddenField" })]
+		[TestCase(MemberTypes.Property, new[] { "DerivedClass.GetterOnlyOverride", "DerivedClass.VirtualProperty" })]
+		[TestCase(MemberTypes.Method, new[] { "BaseClass.BasePrivateMethod", "DerivedClass.VirtualMethod" })]
+		public void FindsMarkedMembersOfTheRequestedKindsAcrossTheTypeChain(MemberTypes memberTypes, string[] expected)
 		{
-			Assert.IsTrue(Find(typeof(DerivedClass), MemberTypes.Field).All(m => m is FieldInfo));
-			Assert.IsTrue(Find(typeof(DerivedClass), MemberTypes.Property).All(m => m is PropertyInfo));
-			Assert.IsTrue(Find(typeof(DerivedClass), MemberTypes.Method).All(m => m is MethodInfo));
-			Assert.AreEqual(2, Find(typeof(DerivedClass), MemberTypes.Property).Length);
+			CollectionAssert.AreEquivalent(expected, Describe(Find(typeof(DerivedClass), memberTypes)));
 		}
 
 		[Test]
@@ -129,13 +109,6 @@ namespace Tests
 		{
 			Assert.IsFalse(Find(typeof(DerivedClass)).Any(m => m.Name == nameof(BaseClass.markedStaticField)));
 			Assert.IsTrue(Find(typeof(BaseClass), bindingFlags: TypeReflectionUtilities.DefaultBindingFlags | BindingFlags.Static).Any(m => m.Name == nameof(BaseClass.markedStaticField)));
-		}
-
-		[Test]
-		public void UnmarkedTypeYieldsNothing()
-		{
-			Assert.IsEmpty(Find(typeof(object)));
-			Assert.IsEmpty(Find(typeof(string)));
 		}
 	}
 }

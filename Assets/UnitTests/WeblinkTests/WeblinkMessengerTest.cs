@@ -57,6 +57,23 @@ namespace Tests.Weblink
 			}
 		}
 
+		private class RemovingCallback
+		{
+			private readonly IWeblinkMessenger messenger;
+			public object toRemove;
+
+			public RemovingCallback(IWeblinkMessenger messenger)
+			{
+				this.messenger = messenger;
+			}
+
+			[TestResponseCallback(typeof(TestResponse))]
+			private void OnResponse()
+			{
+				messenger.RemoveCallback(toRemove);
+			}
+		}
+
 		private class ParameterCallback
 		{
 			public TestResponse receivedResponse;
@@ -69,6 +86,29 @@ namespace Tests.Weblink
 				receivedResponse = response;
 				receivedHandle = handle;
 				receivedRequest = request;
+			}
+		}
+
+		private class ResponseTypeCallbacks
+		{
+			public readonly List<string> invoked = new List<string>();
+
+			[TestResponseCallback(typeof(TestResponse))]
+			private void OnTestResponse()
+			{
+				invoked.Add(nameof(TestResponse));
+			}
+
+			[TestResponseCallback(typeof(DerivedTestResponse))]
+			private void OnDerivedTestResponse()
+			{
+				invoked.Add(nameof(DerivedTestResponse));
+			}
+
+			[TestResponseCallback(typeof(OtherResponse))]
+			private void OnOtherResponse()
+			{
+				invoked.Add(nameof(OtherResponse));
 			}
 		}
 
@@ -110,15 +150,14 @@ namespace Tests.Weblink
 		}
 
 		[Test]
-		public void CompletingRemovesPendingHandleAndSetsResponse()
+		public void InstantiatedResponseHasTheTypeDeclaredByTheRequest()
 		{
-			TestRequest request = new TestRequest();
+			OverridingTestRequest request = new OverridingTestRequest();
 			TestMessageHandle handle = messenger.SendRequest(request);
 			messenger.Complete(handle);
 
 			Assert.IsFalse(messenger.IsPending(request));
-			Assert.IsInstanceOf<TestResponse>(handle.Response);
-			Assert.IsTrue(handle.IsDone);
+			Assert.AreEqual(typeof(DerivedTestResponse), handle.Response.GetType());
 		}
 
 		[Test]
@@ -132,7 +171,7 @@ namespace Tests.Weblink
 		}
 
 		[Test]
-		public void StopMarksHandleStoppedAndDoneWithoutNotifying()
+		public void StopReportsTheHandleAsStoppedWithoutNotifying()
 		{
 			RecordingCallback callback = new RecordingCallback();
 			int eventCount = 0;
@@ -144,10 +183,9 @@ namespace Tests.Weblink
 			TestMessageHandle handle = messenger.SendRequest(request);
 			messenger.Stop(request);
 
+			// TestMessenger.HandleStopped also asserts the request is no longer pending when it's called.
 			CollectionAssert.AreEqual(new[] { handle }, messenger.stoppedHandles);
-			Assert.IsTrue(handle.IsStopped);
-			Assert.IsTrue(handle.IsDone);
-			Assert.IsFalse(handle.MoveNext(), "A coroutine waiting on a stopped handle should continue.");
+			Assert.IsFalse(messenger.IsPending(request));
 			Assert.AreEqual(0, callback.invokeCount);
 			Assert.AreEqual(0, eventCount);
 		}
@@ -175,7 +213,6 @@ namespace Tests.Weblink
 			Assert.AreEqual(0, messenger.Count);
 			CollectionAssert.AreEquivalent(new[] { requestA, requestB }, messenger.removedRequests);
 			CollectionAssert.AreEquivalent(new[] { handleA, handleB }, messenger.stoppedHandles);
-			Assert.IsTrue(handleA.IsStopped && handleB.IsStopped);
 		}
 
 		[Test]
@@ -245,6 +282,19 @@ namespace Tests.Weblink
 		}
 
 		[Test]
+		public void CallbackRemovedByAnEarlierCallbackIsNotInvoked()
+		{
+			RemovingCallback remover = new RemovingCallback(messenger);
+			RecordingCallback removed = new RecordingCallback();
+			remover.toRemove = removed;
+			messenger.RegisterCallback(remover);
+			messenger.RegisterCallback(removed);
+
+			messenger.Complete(messenger.SendRequest(new TestRequest()));
+			Assert.AreEqual(0, removed.invokeCount, "A callback removed while invoking the callbacks should not be invoked anymore.");
+		}
+
+		[Test]
 		public void CallbackCanRegisterAnotherWhileBeingInvoked()
 		{
 			RecordingCallback added = new RecordingCallback();
@@ -285,18 +335,30 @@ namespace Tests.Weblink
 			Assert.IsNull(callback.receivedResponse);
 		}
 
-		[Test]
-		public void SendingRequestWithoutResponseTypeFailsImmediately()
+		[TestCase(typeof(UntypedTestRequest))]
+		[TestCase(typeof(MismatchedTestRequest))]
+		public void RequestWithoutValidResponseTypeIsRejected(Type requestType)
 		{
-			Assert.Throws<WeblinkException>(() => messenger.SendRequest(new UntypedTestRequest()));
+			ITestRequest request = (ITestRequest)Activator.CreateInstance(requestType);
+
+			Assert.Throws<WeblinkException>(() => messenger.SendRequest(request));
 			Assert.AreEqual(0, messenger.Count);
 		}
 
 		[Test]
-		public void SendingRequestWithMismatchedResponseTypeFailsImmediately()
+		public void CallbacksAreInvokedForTheirResponseTypeAndDerivedTypesOnly()
 		{
-			Assert.Throws<WeblinkException>(() => messenger.SendRequest(new MismatchedTestRequest()));
-			Assert.AreEqual(0, messenger.Count);
+			ResponseTypeCallbacks callbacks = new ResponseTypeCallbacks();
+			messenger.RegisterCallback(callbacks);
+
+			// The request declares the derived response type.
+			messenger.Complete(messenger.SendRequest(new OverridingTestRequest()));
+			CollectionAssert.AreEquivalent(new[] { nameof(TestResponse), nameof(DerivedTestResponse) }, callbacks.invoked);
+
+			// The request declares the base response type.
+			callbacks.invoked.Clear();
+			messenger.Complete(messenger.SendRequest(new TestRequest()));
+			CollectionAssert.AreEquivalent(new[] { nameof(TestResponse) }, callbacks.invoked);
 		}
 
 		[Test]

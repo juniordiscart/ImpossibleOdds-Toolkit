@@ -31,7 +31,16 @@ namespace ImpossibleOdds.Xml.Processors
 				return false;
 			}
 
-			result = Deserialize((XElement)dataToDeserialize);
+			try
+			{
+				result = Deserialize((XElement)dataToDeserialize);
+			}
+			catch (Exception e) when ((e is FormatException) || (e is OverflowException))
+			{
+				// The components are read as XML numbers, which refuse fractions, values out of range and text that isn't a number.
+				throw new SerializationException($"A value of type {typeof(TPrimitive).Name} can't be deserialized, as one of its components isn't a valid number for it.", e);
+			}
+
 			return true;
 		}
 

@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 
 namespace ImpossibleOdds.Serialization.Processors
@@ -15,15 +14,15 @@ namespace ImpossibleOdds.Serialization.Processors
 		protected override Vector2 Deserialize(IList sequenceData)
 		{
 			return new Vector2(
-				Convert.ToSingle(sequenceData[0]),
-				Convert.ToSingle(sequenceData[1]));
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[0]),
+				SerializationUtilities.ConvertToPrimitive<float>(sequenceData[1]));
 		}
 
 		protected override IList Serialize(Vector2 value, in SerializationContext context)
 		{
 			IList result = Configuration.CreateSequenceInstance(Size);
-			result.Add(Serializer.Serialize(value.x, context));
-			result.Add(Serializer.Serialize(value.y, context));
+			SetElement(result, 0, Serializer.Serialize(value.x, context), context);
+			SetElement(result, 1, Serializer.Serialize(value.y, context), context);
 			return result;
 		}
 	}
@@ -41,16 +40,16 @@ namespace ImpossibleOdds.Serialization.Processors
 		protected override IDictionary Serialize(Vector2 value, in SerializationContext context)
 		{
 			IDictionary result = Configuration.CreateLookupInstance(2);
-			result.Add(Serializer.Serialize(XY[0], context), Serializer.Serialize(value.x, context));
-			result.Add(Serializer.Serialize(XY[1], context), Serializer.Serialize(value.y, context));
+			SetEntry(result, Serializer.Serialize(XY[0], context), Serializer.Serialize(value.x, context), context);
+			SetEntry(result, Serializer.Serialize(XY[1], context), Serializer.Serialize(value.y, context), context);
 			return result;
 		}
 
 		protected override Vector2 Deserialize(IDictionary lookupData)
 		{
 			return new Vector2(
-				Convert.ToSingle(lookupData[XY[0]]),
-				Convert.ToSingle(lookupData[XY[1]]));
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[XY[0]]),
+				SerializationUtilities.ConvertToPrimitive<float>(lookupData[XY[1]]));
 		}
 	}
 

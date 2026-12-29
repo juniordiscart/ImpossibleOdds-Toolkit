@@ -50,43 +50,55 @@ namespace ImpossibleOdds.Tests
 			Assert.AreEqual(4, e.Order);
 		}
 
-		[Test]
-		public void Resolve_TwoFixedScriptsBeforeTheSameScript_SucceedsInAnyInputOrder()
+		[TestCase(false)]
+		[TestCase(true)]
+		public void Resolve_TwoFixedScriptsBeforeTheSameScript_SucceedsInAnyInputOrder(bool reversed)
 		{
-			foreach (bool reversed in new[] { false, true })
+			ScriptExecutionInfo high = Script<A>(100, true);
+			ScriptExecutionInfo low = Script<B>(50, true);
+			ScriptExecutionInfo c = Script<C>(0);
+			if (reversed)
 			{
-				ScriptExecutionInfo high = Script<A>(100, true);
-				ScriptExecutionInfo low = Script<B>(50, true);
-				ScriptExecutionInfo c = Script<C>(0);
-				if (reversed)
-				{
-					low.AddExecuteBefore(c);
-					high.AddExecuteBefore(c);
-				}
-				else
-				{
-					high.AddExecuteBefore(c);
-					low.AddExecuteBefore(c);
-				}
-
-				ScriptExecutionInfo[] scripts = reversed ? new[] { c, low, high } : new[] { high, low, c };
-				ScriptExecutionOrderResolver.Resolve(scripts);
-
-				Assert.AreEqual(101, c.Order, $"Reversed: {reversed}");
+				low.AddExecuteBefore(c);
+				high.AddExecuteBefore(c);
 			}
+			else
+			{
+				high.AddExecuteBefore(c);
+				low.AddExecuteBefore(c);
+			}
+
+			ScriptExecutionInfo[] scripts = reversed ? new[] { c, low, high } : new[] { high, low, c };
+			ScriptExecutionOrderResolver.Resolve(scripts);
+
+			Assert.AreEqual(101, c.Order);
 		}
 
-		[Test]
-		public void Resolve_ScriptBeforeFixedScript_MovesBelowIt()
+		[TestCase(0, -10000)] // The example from the documentation.
+		[TestCase(-10000, -10000)]
+		[TestCase(-20000, -20000)]
+		public void Resolve_ScriptBeforeFixedScript_MovesBelowItOnlyWhenNeeded(int currentOrder, int expectedOrder)
 		{
-			ScriptExecutionInfo a = Script<A>(0);
+			ScriptExecutionInfo a = Script<A>(currentOrder);
 			ScriptExecutionInfo fixedScript = Script<B>(-9999, true);
 			a.AddExecuteBefore(fixedScript);
 
 			ScriptExecutionOrderResolver.Resolve(new[] { a, fixedScript });
 
-			Assert.AreEqual(-10000, a.Order);
+			Assert.AreEqual(expectedOrder, a.Order);
 			Assert.AreEqual(-9999, fixedScript.Order);
+		}
+
+		[Test]
+		public void Resolve_RequiredOrderOutOfRange_ThrowsAndChangesNothing()
+		{
+			ScriptExecutionInfo a = Script<A>(0);
+			ScriptExecutionInfo fixedScript = Script<B>(int.MinValue, true);
+			a.AddExecuteBefore(fixedScript);
+
+			Assert.Throws<ImpossibleOddsException>(() => ScriptExecutionOrderResolver.Resolve(new[] { a, fixedScript }));
+
+			Assert.AreEqual(0, a.Order);
 		}
 
 		[Test]
@@ -134,7 +146,6 @@ namespace ImpossibleOdds.Tests
 
 			StringAssert.Contains($"{nameof(A)} has a fixed execution order of 10", e.Message);
 			StringAssert.Contains($"{nameof(B)}, which has a fixed execution order of 5", e.Message);
-			StringAssert.DoesNotContain("{0}", e.Message);
 		}
 
 		[Test]

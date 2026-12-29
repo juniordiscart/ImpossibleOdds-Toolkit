@@ -86,13 +86,20 @@ namespace ImpossibleOdds.Xml.Processors
 					return stringData;
 				}
 
-				dataToDeserialize = Convert.FromBase64String(stringData);
+				try
+				{
+					dataToDeserialize = Convert.FromBase64String(stringData);
+				}
+				catch (FormatException e)
+				{
+					throw new XmlException($"The CDATA value is not valid Base64 text, and can't be transformed to a value of type {targetType.Name}.", e);
+				}
 			}
 
 			// When the data is binary, then try to reconstruct it.
 			if (dataToDeserialize is not byte[] binaryData)
 			{
-				throw new XmlException($"The CDATA value could not be transformed to a valid instance of type {typeof(byte[]).Name} for further processing.");
+				throw new SerializationException($"The CDATA value could not be transformed to a valid instance of type {typeof(byte[]).Name} for further processing.");
 			}
 
 			if (typeof(byte[]) == targetType)
@@ -111,7 +118,7 @@ namespace ImpossibleOdds.Xml.Processors
 
 			if (!targetType.IsInstanceOfType(deserializedResult))
 			{
-				throw new XmlException($"The transformed result of type {deserializedResult.GetType().Name} could not be assigned to target type {targetType.Name}.");
+				throw new SerializationException($"The transformed result of type {deserializedResult.GetType().Name} could not be assigned to target type {targetType.Name}.");
 			}
 
 			return deserializedResult;

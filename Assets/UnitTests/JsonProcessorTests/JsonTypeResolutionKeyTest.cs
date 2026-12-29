@@ -62,21 +62,13 @@ namespace Tests
 		}
 
 		[Test]
-		public void CustomKeyIsWritten()
-		{
-			IDictionary animal = SerializeAnimal(new TkCat(), new JsonSerializationDefinition() { TypeResolutionKey = CustomKey });
-
-			Assert.AreEqual("cat", animal[CustomKey]);
-			Assert.IsFalse(animal.Contains(JsonSerializationDefinition.JsonDefaultTypeKey));
-		}
-
-		[Test]
 		public void CustomKeyRoundTrips()
 		{
 			JsonOptions options = CreateOptions(CustomKey);
 			string json = JsonProcessor.Serialize(new TkHolder { Animal = new TkCat { Name = "Tom" } }, options);
 
 			StringAssert.Contains($"\"{CustomKey}\":\"cat\"", json);
+			StringAssert.DoesNotContain(JsonSerializationDefinition.JsonDefaultTypeKey, json);
 
 			TkHolder result = JsonProcessor.Deserialize<TkHolder>(json, options);
 			Assert.IsInstanceOf<TkCat>(result.Animal);
@@ -111,13 +103,13 @@ namespace Tests
 			Assert.AreEqual("cat", SerializeAnimal(new TkCat(), definition)[CustomKey]);
 		}
 
-		[TestCase(null)]
-		[TestCase("")]
-		public void NullOrEmptyKeyIsRejected(string key)
+		[Test]
+		public void NullOrEmptyKeyIsRejected()
 		{
 			JsonSerializationDefinition definition = new JsonSerializationDefinition();
 
-			Assert.Throws(Is.InstanceOf<ArgumentException>(), () => definition.TypeResolutionKey = key);
+			Assert.Throws<ArgumentNullException>(() => definition.TypeResolutionKey = null);
+			Assert.Throws<ArgumentException>(() => definition.TypeResolutionKey = string.Empty);
 			Assert.AreEqual(JsonSerializationDefinition.JsonDefaultTypeKey, definition.TypeResolutionKey);
 		}
 	}

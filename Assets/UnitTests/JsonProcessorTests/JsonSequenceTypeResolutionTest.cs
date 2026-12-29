@@ -140,6 +140,14 @@ namespace Tests
 			Assert.That(feature.FindTypeInSourceData(typeof(Base), data, new SerializationContext(new JsonSerializationDefinition())), Is.EqualTo(typeof(Base)));
 		}
 
+		[TestCase(-1)]
+		[TestCase(int.MinValue)]
+		public void TheFeatureRejectsANegativeIndex(int typeResolutionIndex)
+		{
+			ArgumentOutOfRangeException exception = Assert.Throws<ArgumentOutOfRangeException>(() => new SequenceTypeResolutionFeature<JsonTypeIndexAttribute>(typeResolutionIndex));
+			Assert.That(exception.ParamName, Is.EqualTo("typeResolutionIndex"));
+		}
+
 		[Test]
 		public void TheFeatureKeepsTheTypeWhenTheValueIsNull()
 		{

@@ -36,17 +36,20 @@ namespace ImpossibleOdds.StateMachines.Tests
 		}
 
 		[Test]
-		public void MoveToState_OtherState_ExitsThenEntersAndNotifies()
+		public void MoveToState_OtherState_ExitsThenEntersThenNotifies()
 		{
-			List<TestKey> changes = new List<TestKey>();
-			stateMachine.onStateChanged += changes.Add;
 			stateMachine.MoveToState(TestKey.A);
 			log.Clear();
+			TestKey currentStateDuringEnter = TestKey.D;
+			stateB.onEnter = () => currentStateDuringEnter = stateMachine.CurrentState;
+			stateMachine.onStateChanged += k => log.Add($"Changed.{k}");
 
 			stateMachine.MoveToState(TestKey.B);
 
-			CollectionAssert.AreEqual(new[] { "A.Exit", "B.Enter" }, log);
-			CollectionAssert.AreEqual(new[] { TestKey.A, TestKey.B }, changes);
+			// The new state is already the current state while it's entered, and listeners are notified last.
+			CollectionAssert.AreEqual(new[] { "A.Exit", "B.Enter", "Changed.B" }, log);
+			Assert.AreEqual(TestKey.B, currentStateDuringEnter);
+			Assert.AreEqual(TestKey.B, stateMachine.CurrentState);
 		}
 
 		[Test]
@@ -90,7 +93,17 @@ namespace ImpossibleOdds.StateMachines.Tests
 		{
 			stateMachine.MoveToState(TestKey.A);
 			log.Clear();
-			stateA.onExit = () => stateMachine.MoveToState(TestKey.C);
+
+			// Request the move only once: without queueing, every nested Exit would request it again and recurse without end.
+			bool requested = false;
+			stateA.onExit = () =>
+			{
+				if (!requested)
+				{
+					requested = true;
+					stateMachine.MoveToState(TestKey.C);
+				}
+			};
 
 			stateMachine.MoveToState(TestKey.B);
 
@@ -141,6 +154,7 @@ namespace ImpossibleOdds.StateMachines.Tests
 			CollectionAssert.AreEqual(new[] { "A.Exit" }, log);
 			Assert.IsFalse(stateMachine.IsStarted);
 			Assert.IsFalse(stateMachine.StateExists(TestKey.A));
+			Assert.IsNull(stateMachine.GetState(TestKey.A));
 		}
 
 		[Test]
@@ -158,22 +172,20 @@ namespace ImpossibleOdds.StateMachines.Tests
 			CollectionAssert.AreEqual(new[] { "A2.Enter", "A2.Update" }, log);
 		}
 
-		[Test]
-		public void RemoveState_OtherState_CurrentStateIsUntouched()
+		[TestCase(TestKey.B)]
+		[TestCase(TestKey.D)] // Not present.
+		public void RemoveState_OtherState_CurrentStateIsUntouched(TestKey removed)
 		{
 			stateMachine.MoveToState(TestKey.A);
 			log.Clear();
 
-			stateMachine.RemoveState(TestKey.B);
+			stateMachine.RemoveState(removed);
+			stateMachine.Update();
 
-			CollectionAssert.IsEmpty(log);
+			CollectionAssert.AreEqual(new[] { "A.Update" }, log);
+			Assert.IsTrue(stateMachine.IsStarted);
 			Assert.AreEqual(TestKey.A, stateMachine.CurrentState);
-		}
-
-		[Test]
-		public void RemoveState_UnknownState_DoesNothing()
-		{
-			Assert.DoesNotThrow(() => stateMachine.RemoveState(TestKey.D));
+			Assert.IsFalse(stateMachine.StateExists(removed));
 		}
 
 		[Test]
@@ -224,6 +236,22 @@ namespace ImpossibleOdds.StateMachines.Tests
 		}
 
 		[Test]
+		public void AddState_ReplacesOtherState_NoCallsUntilMovedToIt()
+		{
+			stateMachine.MoveToState(TestKey.A);
+			log.Clear();
+			RecordingState newStateB = new RecordingState("B2", log);
+
+			stateMachine.AddState(TestKey.B, newStateB);
+			CollectionAssert.IsEmpty(log);
+
+			stateMachine.MoveToState(TestKey.B);
+
+			CollectionAssert.AreEqual(new[] { "A.Exit", "B2.Enter" }, log);
+			Assert.AreSame(newStateB, stateMachine.GetState(TestKey.B));
+		}
+
+		[Test]
 		public void AddState_SameStateAgain_DoesNothing()
 		{
 			stateMachine.MoveToState(TestKey.A);
@@ -237,6 +265,8 @@ namespace ImpossibleOdds.StateMachines.Tests
 		[Test]
 		public void Update_NotStarted_DoesNothing()
 		{
+			Assert.IsFalse(stateMachine.IsStarted);
+
 			stateMachine.Update();
 
 			CollectionAssert.IsEmpty(log);
@@ -252,12 +282,34 @@ namespace ImpossibleOdds.StateMachines.Tests
 			stateMachine.MoveToState(TestKey.A);
 			List<IStateTransition<TestKey>> triggered = new List<IStateTransition<TestKey>>();
 			stateMachine.onTransitionTriggered += triggered.Add;
+			stateMachine.onTransitionTriggered += t => log.Add("Triggered");
 			log.Clear();
 
 			stateMachine.Update();
 
-			CollectionAssert.AreEqual(new[] { "A.Update", "A.Exit", "B.Enter" }, log);
+			// The state is updated first, and the transition event is raised before the move.
+			CollectionAssert.AreEqual(new[] { "A.Update", "Triggered", "A.Exit", "B.Enter" }, log);
 			CollectionAssert.AreEqual(new[] { open }, triggered);
+		}
+
+		[Test]
+		public void Update_SeveralTransitionsCanTrigger_FirstAddedWins()
+		{
+			TestTransition<TestKey> first = new TestTransition<TestKey>(TestKey.A, TestKey.C) { canTrigger = true };
+			TestTransition<TestKey> second = new TestTransition<TestKey>(TestKey.A, TestKey.B) { canTrigger = true };
+			TestTransition<TestKey> next = new TestTransition<TestKey>(TestKey.C, TestKey.B) { canTrigger = true };
+			stateMachine.AddTransition(first);
+			stateMachine.AddTransition(second);
+			stateMachine.AddTransition(next);
+			stateMachine.MoveToState(TestKey.A);
+			List<IStateTransition<TestKey>> triggered = new List<IStateTransition<TestKey>>();
+			stateMachine.onTransitionTriggered += triggered.Add;
+
+			stateMachine.Update();
+
+			// Only one transition per update: the destination's own transitions wait for the next update.
+			CollectionAssert.AreEqual(new[] { first }, triggered);
+			Assert.AreEqual(TestKey.C, stateMachine.CurrentState);
 		}
 
 		[Test]
@@ -313,12 +365,15 @@ namespace ImpossibleOdds.StateMachines.Tests
 			Assert.AreEqual(1, transition.SubscriberCount);
 		}
 
-		[Test]
-		public void AddTransition_InvalidTransition_ThrowsStateMachineException()
+		[TestCase(TestKey.A, TestKey.A)] // Same origin and destination.
+		[TestCase(TestKey.D, TestKey.A)] // Origin not present.
+		[TestCase(TestKey.A, TestKey.D)] // Destination not present.
+		public void AddTransition_InvalidTransition_ThrowsStateMachineException(TestKey from, TestKey to)
 		{
-			Assert.Throws<StateMachineException>(() => stateMachine.AddTransition(new TestTransition<TestKey>(TestKey.A, TestKey.A)));
-			Assert.Throws<StateMachineException>(() => stateMachine.AddTransition(new TestTransition<TestKey>(TestKey.D, TestKey.A)));
-			Assert.Throws<StateMachineException>(() => stateMachine.AddTransition(new TestTransition<TestKey>(TestKey.A, TestKey.D)));
+			TestTransition<TestKey> transition = new TestTransition<TestKey>(from, to);
+
+			Assert.Throws<StateMachineException>(() => stateMachine.AddTransition(transition));
+			Assert.AreEqual(0, transition.SubscriberCount);
 		}
 
 		[Test]

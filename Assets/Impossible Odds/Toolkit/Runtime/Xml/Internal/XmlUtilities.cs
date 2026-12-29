@@ -1,6 +1,8 @@
 using System;
+using System.Collections;
 using System.Xml.Linq;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Serialization.Caching;
 
 namespace ImpossibleOdds.Xml
 {
@@ -9,7 +11,18 @@ namespace ImpossibleOdds.Xml
 		/// <summary>
 		/// The attribute that marks an element as representing a null value: xsi:nil.
 		/// </summary>
-		public static readonly XName NilKey = XNamespace.Get(XmlSerializationDefinition.XmlSchemaURL) + "nil";
+		public static readonly XName NilKey = XNamespace.Get(XmlSerializationDefinition.XmlSchemaUrl) + "nil";
+
+		/// <summary>
+		/// The processors that build XML names from the names of members or entries report a name that isn't valid in XML with this toolkit's own XmlException.
+		/// System.Xml reports it with an exception of its own, which the serializer would otherwise wrap in a SerializationException.
+		/// </summary>
+		/// <param name="e">The exception of System.Xml.</param>
+		/// <returns>The exception to throw instead.</returns>
+		public static XmlException InvalidName(System.Xml.XmlException e)
+		{
+			return new XmlException($"The data can't be represented in XML. {e.Message}", e);
+		}
 
 		/// <summary>
 		/// Create an element that represents a null value, marked with xsi:nil="true".
@@ -54,6 +67,62 @@ namespace ImpossibleOdds.Xml
 				IInvertedTypeResolutionParameter inverted => inverted.OriginalParameter as XmlTypeAttribute,
 				_ => null
 			};
+		}
+
+		/// <summary>
+		/// Names the entries of a serialized list, and those of the lists nested inside it, after the entry names per level of nesting.
+		/// The serialized list is walked alongside the list it was serialized from, so that the entries holding a list at runtime are the ones named further,
+		/// whatever their declared type. A level without a name keeps the names its entries were serialized with.
+		/// </summary>
+		/// <param name="listElement">The serialized list.</param>
+		/// <param name="list">The list it was serialized from.</param>
+		/// <param name="entryNames">The names of the entries per level of nesting. A level without a name is null.</param>
+		/// <param name="level">The level of nesting of the list.</param>
+		internal static void NameListEntries(XElement listElement, IList list, XName[] entryNames, int level = 0)
+		{
+			if (level >= entryNames.Length)
+			{
+				return;
+			}
+
+			XName entryName = entryNames[level];
+			bool hasDeeperLevels = (level + 1) < entryNames.Length;
+			if ((entryName == null) && !hasDeeperLevels)
+			{
+				return;
+			}
+
+			// A list is serialized as a child element per entry, in order.
+			int index = 0;
+			foreach (XElement entry in listElement.Elements())
+			{
+				if (entryName != null)
+				{
+					entry.Name = entryName;
+				}
+
+				if (hasDeeperLevels && (index < list.Count) && (list[index] is IList nestedList))
+				{
+					NameListEntries(entry, nestedList, entryNames, level + 1);
+				}
+
+				++index;
+			}
+		}
+
+		/// <summary>
+		/// An attribute can't represent a null value, so a member written as an attribute is left out when its value is null, whatever the null value handling.
+		/// A required member can't be left out, as the data would then fail its own required check when it's read.
+		/// </summary>
+		/// <param name="sourceType">The type that defines the member.</param>
+		/// <param name="member">The member with a null value.</param>
+		/// <param name="requiredValueFeature">The required value feature, which may be null.</param>
+		internal static void ThrowIfRequiredAttributeIsNull(Type sourceType, ISerializableMember member, IRequiredValueFeature requiredValueFeature)
+		{
+			if ((requiredValueFeature != null) && requiredValueFeature.IsMemberRequired(sourceType, member))
+			{
+				throw new XmlException($"The member '{member.Member.Name}' of type {member.Member.DeclaringType?.Name} is marked as required and is written as an XML attribute, which can't represent its null value.");
+			}
 		}
 
 		/// <summary>

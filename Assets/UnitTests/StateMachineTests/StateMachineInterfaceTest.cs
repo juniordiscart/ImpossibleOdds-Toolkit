@@ -34,15 +34,16 @@ namespace ImpossibleOdds.StateMachines.Tests
 		}
 
 		[Test]
-		public void OnStateChanged_ReferenceKeysWithUntypedThenTypedSubscriber_DoesNotThrow()
+		public void OnStateChanged_ReferenceKeysWithUntypedThenTypedSubscriber_BothAreNotified()
 		{
 			StateMachine<string> stateMachine = CreateStringStateMachine();
 			IStateMachine untyped = stateMachine;
 			List<object> untypedChanges = new List<object>();
 			List<string> typedChanges = new List<string>();
 
+			// Used to throw when combining the delegates, as Action<object> and Action<string> are different types.
 			untyped.onStateChanged += untypedChanges.Add;
-			Assert.DoesNotThrow(() => stateMachine.onStateChanged += typedChanges.Add);
+			stateMachine.onStateChanged += typedChanges.Add;
 			stateMachine.MoveToState("b");
 
 			CollectionAssert.AreEqual(new object[] { "b" }, untypedChanges);
@@ -138,6 +139,10 @@ namespace ImpossibleOdds.StateMachines.Tests
 			IStateMachine stateMachine = CreateEnumStateMachine();
 
 			Assert.Throws<ArgumentNullException>(() => stateMachine.AddState(null, new RecordingState("x", log)));
+			Assert.Throws<ArgumentNullException>(() => stateMachine.AddStates(null));
+			Assert.Throws<ArgumentNullException>(() => stateMachine.AddStates(new[] { new KeyValuePair<object, IState>(null, new RecordingState("x", log)) }));
+			Assert.Throws<ArgumentNullException>(() => stateMachine.RemoveStates(null));
+			Assert.Throws<ArgumentNullException>(() => stateMachine.AddTransitions(null));
 			Assert.Throws<ArgumentNullException>(() => stateMachine.MoveToState(null));
 			Assert.Throws<ArgumentNullException>(() => stateMachine.RemoveState(null));
 			Assert.Throws<ArgumentNullException>(() => stateMachine.StateExists(null));

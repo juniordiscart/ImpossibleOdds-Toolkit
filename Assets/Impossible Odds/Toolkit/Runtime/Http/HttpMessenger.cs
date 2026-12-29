@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Text;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine.Networking;
 using ImpossibleOdds.Weblink;
 using ImpossibleOdds.Serialization;
@@ -10,6 +11,11 @@ namespace ImpossibleOdds.Http
 {
 	public class HttpMessenger : WeblinkMessenger<IHttpRequest, IHttpResponse, HttpMessageHandle, HttpResponseTypeAttribute, HttpResponseCallbackAttribute>
 	{
+		/// <summary>
+		/// The content type of the body of POST requests.
+		/// </summary>
+		public const string JsonContentType = "application/json";
+
 		private IHttpMessageConfigurator messageConfigurator;
 
 		/// <summary>
@@ -105,12 +111,11 @@ namespace ImpossibleOdds.Http
 				case IHttpGetRequest _:
 					unityWebRequest = UnityWebRequest.Get(url);
 					break;
+				case IHttpMultiPartPostRequest multiPartPostRequest:
+					unityWebRequest = CreateMultiPartPostRequest(url, multiPartPostRequest);
+					break;
 				case IHttpPostRequest postRequest:
-#if UNITY_2022_2_OR_NEWER
-					unityWebRequest = UnityWebRequest.PostWwwForm(url, messageConfigurator.GenerateRequestPostBody(postRequest));
-#else
-					unityWebRequest = UnityWebRequest.Post(url, messageConfigurator.GenerateRequestPostBody(postRequest));
-#endif
+					unityWebRequest = CreatePostRequest(url, messageConfigurator.GenerateRequestPostBody(postRequest));
 					break;
 				case IHttpPutStringRequest putStringRequest:
 					unityWebRequest = UnityWebRequest.Put(url, putStringRequest.PutData);
@@ -118,24 +123,82 @@ namespace ImpossibleOdds.Http
 				case IHttpPutBinaryRequest putBinaryRequest:
 					unityWebRequest = UnityWebRequest.Put(url, putBinaryRequest.PutData);
 					break;
+				case IHttpDeleteRequest _:
+					// Unity's DELETE request has no download handler, so a response body would be lost.
+					unityWebRequest = UnityWebRequest.Delete(url);
+					unityWebRequest.downloadHandler = new DownloadHandlerBuffer();
+					break;
 				default:
 					throw new HttpException($"Request of type {request.GetType().Name} could not be mapped to a supported type of {nameof(UnityWebRequest)}.");
 			}
 
-			IDictionary headerData = messageConfigurator.GenerateRequestHeaders(request);
+			// Don't leave an undisposed web request behind when generating the headers fails.
+			try
+			{
+				ApplyRequestHeaders(unityWebRequest, messageConfigurator.GenerateRequestHeaders(request));
+			}
+			catch
+			{
+				unityWebRequest.Dispose();
+				throw;
+			}
+
+			return unityWebRequest;
+		}
+
+		/// <summary>
+		/// Creates a POST request that sends the body as-is, encoded as UTF-8 and with a JSON content type.
+		/// </summary>
+		private static UnityWebRequest CreatePostRequest(string url, string body)
+		{
+			UnityWebRequest unityWebRequest = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPOST)
+			{
+				downloadHandler = new DownloadHandlerBuffer()
+			};
+
+			if (!string.IsNullOrEmpty(body))
+			{
+				unityWebRequest.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body))
+				{
+					contentType = JsonContentType
+				};
+			}
+
+			return unityWebRequest;
+		}
+
+		/// <summary>
+		/// Creates a POST request that sends the form sections as multipart/form-data.
+		/// </summary>
+		private static UnityWebRequest CreateMultiPartPostRequest(string url, IHttpMultiPartPostRequest request)
+		{
+			if (request.FormSections == null)
+			{
+				throw new HttpException($"The multipart request of type {request.GetType().Name} has no form sections.");
+			}
+
+			return UnityWebRequest.Post(url, new List<IMultipartFormSection>(request.FormSections));
+		}
+
+		private static void ApplyRequestHeaders(UnityWebRequest unityWebRequest, IDictionary headerData)
+		{
 			if (headerData == null)
 			{
-				return unityWebRequest;
+				return;
 			}
 
 			foreach (DictionaryEntry header in headerData)
 			{
-				unityWebRequest.SetRequestHeader(
-					SerializationUtilities.PostProcessValue<string>(header.Key),
-					SerializationUtilities.PostProcessValue<string>(header.Value));
-			}
+				// Headers without a name or value are skipped, the same as URL parameters.
+				string key = SerializationUtilities.PostProcessValue<string>(header.Key);
+				string value = SerializationUtilities.PostProcessValue<string>(header.Value);
+				if (string.IsNullOrEmpty(key) || (value == null))
+				{
+					continue;
+				}
 
-			return unityWebRequest;
+				unityWebRequest.SetRequestHeader(key, value);
+			}
 		}
 
 		private void OnRequestCompleted(HttpMessageHandle handle)
@@ -160,7 +223,21 @@ namespace ImpossibleOdds.Http
 					return;
 				}
 
-				handle.Response = ProcessResponse(handle);
+				// A response that can't be processed fails the request, rather than leaving it without notifications.
+				IHttpResponse response;
+				try
+				{
+					response = ProcessResponse(handle);
+				}
+				catch (Exception e)
+				{
+					Log.Exception(e);
+					handle.MarkProcessingFailed(e);
+					HandleFailed(handle);
+					return;
+				}
+
+				handle.Response = response;
 				HandleCompleted(handle);
 			}
 			finally
@@ -191,15 +268,7 @@ namespace ImpossibleOdds.Http
 					assetBundleResponse.AssetBundle = DownloadHandlerAssetBundle.GetContent(webOp);
 					break;
 				case IHttpCustomResponse customResponse:
-					try
-					{
-						customResponse.ProcessResponse(webOp);
-					}
-					catch (Exception e)
-					{
-						Log.Exception(e);
-					}
-
+					customResponse.ProcessResponse(webOp);
 					break;
 			}
 
@@ -233,7 +302,7 @@ namespace ImpossibleOdds.Http
 			/// Configurator with default serialization definitions for the URL, headers and body of the requests and responses.
 			/// </summary>
 			public DefaultMessageConfigurator()
-			: this(new HttpBodySerializationDefinition(), new HttpURLSerializationDefinition(), new HttpHeaderSerializationDefinition())
+			: this(new HttpBodySerializationDefinition(), new HttpUrlSerializationDefinition(), new HttpHeaderSerializationDefinition())
 			{ }
 
 			/// <summary>

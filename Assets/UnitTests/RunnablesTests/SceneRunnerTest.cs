@@ -41,38 +41,29 @@ namespace ImpossibleOdds.Runnables.Tests
 		}
 
 		[Test]
-		public void GetRunnerForScene_SceneIsNotActive_RegistersOnlyForThatScene()
+		public void GetRunnerForScene_SceneIsNotActive_CreatesSeparateRunnerInThatScene()
 		{
 			Scene activeScene = CreateScene();
 			Scene otherScene = CreateScene();
 			SceneManager.SetActiveScene(activeScene);
 
-			SceneRunner runner = SceneRunner.GetRunnerForScene(otherScene);
-
-			Assert.AreEqual(otherScene, runner.gameObject.scene);
-			Assert.IsTrue(SceneRunner.ExistsForScene(otherScene));
-			Assert.IsFalse(SceneRunner.ExistsForScene(activeScene));
-			Assert.AreSame(runner, SceneRunner.GetRunnerForScene(otherScene));
-		}
-
-		[Test]
-		public void GetRunnerForScene_ActiveSceneHasRunner_CreatesRunnerForOtherSceneWithoutError()
-		{
-			Scene activeScene = CreateScene();
-			Scene otherScene = CreateScene();
-			SceneManager.SetActiveScene(activeScene);
-			SceneRunner activeRunner = SceneRunner.Get;
-
-			// An error logged by the runner's Awake would fail this test.
 			SceneRunner otherRunner = SceneRunner.GetRunnerForScene(otherScene);
 
+			Assert.AreEqual(otherScene, otherRunner.gameObject.scene);
+			Assert.IsTrue(SceneRunner.ExistsForScene(otherScene));
+			Assert.IsFalse(SceneRunner.Exists, "The active scene shouldn't get a runner.");
+
+			// An exception logged by the runner's Awake would fail this test.
+			SceneRunner activeRunner = SceneRunner.Get;
+
+			Assert.AreEqual(activeScene, activeRunner.gameObject.scene);
 			Assert.AreNotSame(activeRunner, otherRunner);
-			Assert.AreSame(activeRunner, SceneRunner.GetRunnerForScene(activeScene));
+			Assert.AreSame(activeRunner, SceneRunner.Get);
 			Assert.AreSame(otherRunner, SceneRunner.GetRunnerForScene(otherScene));
 		}
 
 		[UnityTest]
-		public IEnumerator GetRunnerForScene_SceneIsUnloaded_ActiveSceneHasNoStaleRunner()
+		public IEnumerator SceneIsUnloaded_RunnerIsUnregisteredAndActiveSceneGetsFreshRunner()
 		{
 			Scene activeScene = CreateScene();
 			Scene otherScene = CreateScene();
@@ -82,22 +73,41 @@ namespace ImpossibleOdds.Runnables.Tests
 			yield return SceneManager.UnloadSceneAsync(otherScene);
 
 			Assert.IsFalse(SceneRunner.ExistsForScene(otherScene));
-			Assert.IsFalse(SceneRunner.ExistsForScene(activeScene));
-			Assert.DoesNotThrow(() => SceneRunner.Get.AddUpdate(new EmptyRunnable()));
+			Assert.IsFalse(SceneRunner.Exists);
+
+			SceneRunner activeRunner = SceneRunner.Get;
+			Assert.IsTrue(activeRunner != null, "The active scene's runner shouldn't be a destroyed one.");
+			Assert.AreEqual(activeScene, activeRunner.gameObject.scene);
 		}
 
-		[Test]
-		public void OnDestroy_DuplicateRunnerIsDestroyed_OriginalRunnerStaysRegistered()
+		[UnityTest]
+		public IEnumerator GetRunnerForScene_SceneIsInvalidOrUnloaded_ThrowsRunnablesException()
+		{
+			Assert.Throws<RunnablesException>(() => SceneRunner.GetRunnerForScene(default(Scene)));
+
+			Scene scene = CreateScene();
+			yield return SceneManager.UnloadSceneAsync(scene);
+
+			Assert.Throws<RunnablesException>(() => SceneRunner.GetRunnerForScene(scene));
+			Assert.IsFalse(SceneRunner.ExistsForScene(scene));
+		}
+
+		[UnityTest]
+		public IEnumerator Awake_DuplicateRunner_WarnsAndRemovesItself()
 		{
 			Scene scene = CreateScene();
 			SceneManager.SetActiveScene(scene);
 			SceneRunner original = SceneRunner.Get;
 
-			LogAssert.Expect(LogType.Exception, new Regex("Only one instance"));
-			SceneRunner duplicate = new GameObject("DuplicateSceneRunner").AddComponent<SceneRunner>();
-			UnityEngine.Object.DestroyImmediate(duplicate.gameObject);
+			// Like the GlobalRunner: only the component is removed, the game object and its other components stay.
+			LogAssert.Expect(LogType.Warning, new Regex("already exists"));
+			GameObject duplicateObject = new GameObject("DuplicateSceneRunner", typeof(BoxCollider));
+			SceneRunner duplicate = duplicateObject.AddComponent<SceneRunner>();
+			yield return null;
 
-			Assert.IsTrue(SceneRunner.ExistsForScene(scene));
+			Assert.IsTrue(duplicate == null, "The duplicate runner should be removed.");
+			Assert.IsTrue(duplicateObject != null);
+			Assert.IsNotNull(duplicateObject.GetComponent<BoxCollider>());
 			Assert.AreSame(original, SceneRunner.GetRunnerForScene(scene));
 		}
 
@@ -138,12 +148,6 @@ namespace ImpossibleOdds.Runnables.Tests
 			Scene scene = SceneManager.CreateScene($"{nameof(SceneRunnerTest)}_{Guid.NewGuid():N}");
 			createdScenes.Add(scene);
 			return scene;
-		}
-
-		private class EmptyRunnable : IRunnable
-		{
-			public void Update()
-			{ }
 		}
 	}
 }

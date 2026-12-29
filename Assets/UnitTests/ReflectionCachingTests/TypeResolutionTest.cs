@@ -94,6 +94,14 @@ namespace Tests
 		}
 
 		[Test]
+		public void SubTypeCanDeclareTypeInformationForItsBaseType()
+		{
+			CollectionAssert.AreEquivalent(new[] { typeof(TrCar) }, Targets(typeof(TrVehicle), typeof(JsonTypeAttribute)));
+			CollectionAssert.AreEquivalent(new[] { typeof(TrCar) }, Targets(typeof(TrVehicle), typeof(XmlTypeAttribute)));
+			CollectionAssert.AreEquivalent(new[] { typeof(TrCar) }, Targets(typeof(TrCar), typeof(JsonTypeAttribute)));
+		}
+
+		[Test]
 		public void UnrelatedTypesHaveNoParameters()
 		{
 			Assert.IsEmpty(Targets(typeof(string), typeof(JsonTypeAttribute)));
@@ -101,25 +109,15 @@ namespace Tests
 		}
 
 		[Test]
-		public void JsonResolvesTypesFromBaseType()
+		public void InterfaceResolvesToItsImplementation()
 		{
-			TrProduction movie = JsonProcessor.Deserialize<TrProduction>(JsonProcessor.Serialize(new TrMovie() { title = "M", length = 90 }));
-			Assert.IsInstanceOf<TrMovie>(movie);
-			Assert.AreEqual(90, ((TrMovie)movie).length);
-			Assert.AreEqual("M", movie.title);
+			ITrShape fromJson = JsonProcessor.Deserialize<ITrShape>(JsonProcessor.Serialize(new TrShapeImpl() { corners = 4 }));
+			Assert.IsInstanceOf<TrShapeImpl>(fromJson);
+			Assert.AreEqual(4, ((TrShapeImpl)fromJson).corners);
 
-			Assert.IsInstanceOf<TrSeries>(JsonProcessor.Deserialize<TrProduction>(JsonProcessor.Serialize(new TrSeries() { seasons = 2 })));
-			Assert.IsInstanceOf<TrShapeImpl>(JsonProcessor.Deserialize<ITrShape>(JsonProcessor.Serialize(new TrShapeImpl() { corners = 4 })));
-		}
-
-		[Test]
-		public void JsonResolvesTypesDeclaredOnIntermediateTypes()
-		{
-			string json = JsonProcessor.Serialize(new TrMiniSeries() { seasons = 1 });
-			StringAssert.Contains("\"mini\"", json);
-			StringAssert.DoesNotContain("\"series\"", json);
-			Assert.IsInstanceOf<TrMiniSeries>(JsonProcessor.Deserialize<TrProduction>(json));
-			Assert.IsInstanceOf<TrMiniSeries>(JsonProcessor.Deserialize<TrSeries>(json));
+			ITrShape fromXml = XmlProcessor.Deserialize<ITrShape>(XmlProcessor.Serialize(new TrShapeImpl() { corners = 4 }));
+			Assert.IsInstanceOf<TrShapeImpl>(fromXml);
+			Assert.AreEqual(4, ((TrShapeImpl)fromXml).corners);
 		}
 
 		[Test]
@@ -131,38 +129,6 @@ namespace Tests
 			Assert.IsInstanceOf<TrCar>(result);
 			Assert.AreEqual(4, ((TrCar)result).wheels);
 		}
-
-		[Test]
-		public void XmlResolvesTypesFromBaseType()
-		{
-			string movieXml = XmlProcessor.Serialize(new TrMovie() { title = "M", length = 90 });
-			StringAssert.Contains("TrMovie", movieXml);
-			TrProduction movie = XmlProcessor.Deserialize<TrProduction>(movieXml);
-			Assert.IsInstanceOf<TrMovie>(movie);
-			Assert.AreEqual(90, ((TrMovie)movie).length);
-
-			string seriesXml = XmlProcessor.Serialize(new TrSeries() { seasons = 2 });
-			StringAssert.Contains("<Kind>series</Kind>", seriesXml);
-			Assert.IsInstanceOf<TrSeries>(XmlProcessor.Deserialize<TrProduction>(seriesXml));
-
-			Assert.IsInstanceOf<TrShapeImpl>(XmlProcessor.Deserialize<ITrShape>(XmlProcessor.Serialize(new TrShapeImpl() { corners = 4 })));
-		}
-
-		[Test]
-		public void XmlResolvesTypesDeclaredOnIntermediateTypes()
-		{
-			string xml = XmlProcessor.Serialize(new TrMiniSeries() { seasons = 1 });
-			StringAssert.Contains("<Kind>mini</Kind>", xml);
-			Assert.IsInstanceOf<TrMiniSeries>(XmlProcessor.Deserialize<TrProduction>(xml));
-		}
-
-		[Test]
-		public void XmlResolvesTypesDeclaredOnSubTypeItself()
-		{
-			string xml = XmlProcessor.Serialize(new TrCar() { wheels = 4 });
-			StringAssert.Contains("\"car\"", xml);
-			Assert.IsInstanceOf<TrCar>(XmlProcessor.Deserialize<TrVehicle>(xml));
-		}
 	}
 
 	/// <summary>
@@ -173,6 +139,8 @@ namespace Tests
 		[Test]
 		public void TypeResolutionLookupOnWidelyUsedTypesIsFast()
 		{
+			// Start cold, as other tests may have looked these up already. This includes the one-time search for types with the attributes.
+			SerializationUtilities.ClearCaches();
 			Stopwatch stopwatch = Stopwatch.StartNew();
 			foreach (Type type in new[] { typeof(object), typeof(UnityEngine.Object), typeof(UnityEngine.MonoBehaviour), typeof(Attribute), typeof(Exception) })
 			{

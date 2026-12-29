@@ -49,19 +49,22 @@ namespace ImpossibleOdds.Photon.WebRpc
 					throw new ArgumentOutOfRangeException(nameof(value), "The timeout cannot be negative.");
 				}
 
-				timeout = value;
-				if (timeout > TimeSpan.Zero)
+				if (value > TimeSpan.Zero)
 				{
+					// Get the runner first: it can't be created outside Play Mode, and the timeout should only change when it can be ticked.
 					if (timeoutRunner == null)
 					{
-						timeoutRunner = GlobalRunner.Get;
-						timeoutRunner.AddUpdate(timeoutRunnable);
+						Runner runner = GlobalRunner.Get;
+						runner.AddUpdate(timeoutRunnable);
+						timeoutRunner = runner;
 					}
 				}
 				else
 				{
 					RemoveTimeoutRunnable();
 				}
+
+				timeout = value;
 			}
 		}
 
@@ -102,12 +105,13 @@ namespace ImpossibleOdds.Photon.WebRpc
 		}
 
 		/// <summary>
-		/// Clears the messenger from the photon client.
+		/// Clears the messenger from the photon client. Pending calls are stopped, since they can't receive a response anymore.
 		/// </summary>
 		public void Dispose()
 		{
 			photonClient.RemoveCallbackTarget(this);
 			RemoveTimeoutRunnable();
+			StopAll();
 		}
 
 		/// <summary>
@@ -144,15 +148,21 @@ namespace ImpossibleOdds.Photon.WebRpc
 		{
 			request.ThrowIfNull(nameof(request));
 
+			// If the request is already pending, just return the existing handle. Nothing is sent, so the connection doesn't matter.
+			if (TryGetMessageHandle(request, out WebRpcMessageHandle pendingHandle))
+			{
+				return pendingHandle;
+			}
+
 			if (!photonClient.IsConnectedAndReady)
 			{
 				throw new WebRpcException("Photon isn't connected. Cannot send out any requests.");
 			}
 
-			// If the request is already pending, just return the existing handle.
-			if (TryGetMessageHandle(request, out WebRpcMessageHandle pendingHandle))
+			// WebRPC calls are only accepted by the Master Server and Game Server.
+			if (photonClient.Server == ServerConnection.NameServer)
 			{
-				return pendingHandle;
+				throw new WebRpcException("Photon is connected to the Name Server, which doesn't accept WebRPC calls. Wait until connected to the Master Server or Game Server.");
 			}
 
 			// Fail before anything is sent, rather than when the response arrives.
@@ -239,20 +249,28 @@ namespace ImpossibleOdds.Photon.WebRpc
 		/// <inheritdoc />
 		void IWebRpcCallback.OnWebRpcResponse(OperationResponse rawResponse)
 		{
-			switch (rawResponse.ReturnCode)
+			// Photon doesn't isolate its callback targets: an exception escaping here would skip the other targets.
+			try
 			{
-				case -2:
-					Log.Error($"A WebRPC call failed. Is the Photon application configured correctly?\n{rawResponse.DebugMessage}");
-					onWebRpcError.InvokeIfNotNull(rawResponse);
-					return;
-				case 32745:
-					Log.Error($"A WebRPC call failed. Too many requests/second are being sent out.\n{rawResponse.DebugMessage}");
-					onWebRpcError.InvokeIfNotNull(rawResponse);
-					return;
-				case 32744:
-					Log.Error($"A WebRPC call failed. Something went wrong on the web service.\n{rawResponse.DebugMessage}");
-					onWebRpcError.InvokeIfNotNull(rawResponse);
-					return;
+				ProcessWebRpcResponse(rawResponse);
+			}
+			catch (Exception e)
+			{
+				Log.Exception(e);
+			}
+		}
+
+		private void ProcessWebRpcResponse(OperationResponse rawResponse)
+		{
+			if (rawResponse == null)
+			{
+				return;
+			}
+
+			if (rawResponse.ReturnCode != ErrorCode.Ok)
+			{
+				HandleWebRpcError(rawResponse);
+				return;
 			}
 
 			WebRpcResponse webRpcResponse = new WebRpcResponse(rawResponse);
@@ -271,17 +289,72 @@ namespace ImpossibleOdds.Photon.WebRpc
 
 			RemovePendingRequest(handle);
 
-			IWebRpcResponse response = InstantiateResponse(handle);
-			messageConfigurator.ProcessResponseBody(response, webRpcResponse.Parameters);
-			handle.SetResponse(response, webRpcResponse.Message);
+			// A response that can't be processed fails the call, rather than leaving it pending forever.
+			IWebRpcResponse response;
+			try
+			{
+				response = InstantiateResponse(handle);
+				messageConfigurator.ProcessResponseBody(response, webRpcResponse.Parameters);
+			}
+			catch (Exception e)
+			{
+				Log.Exception(e);
+				handle.MarkProcessingFailed(e, webRpcResponse.Message, webRpcResponse.ResultCode);
+				HandleFailed(handle);
+				return;
+			}
 
-			if (handle.Response.IsSuccess)
+			handle.SetResponse(response, webRpcResponse.Message, webRpcResponse.ResultCode);
+
+			if (response.IsSuccess)
 			{
 				HandleCompleted(handle);
 			}
 			else
 			{
 				HandleFailed(handle);
+			}
+		}
+
+		/// <summary>
+		/// Photon reports these errors without identifying the call, so they can't be matched to a pending call.
+		/// </summary>
+		private void HandleWebRpcError(OperationResponse rawResponse)
+		{
+			string reason;
+			switch (rawResponse.ReturnCode)
+			{
+				case ErrorCode.InvalidOperation:
+					reason = "Is the Photon application configured correctly?";
+					break;
+				case ErrorCode.HttpLimitReached:
+					reason = "Too many requests/second are being sent out.";
+					break;
+				case ErrorCode.ExternalHttpCallFailed:
+					reason = "Something went wrong on the web service.";
+					break;
+				default:
+					reason = $"Photon returned error code {rawResponse.ReturnCode}.";
+					break;
+			}
+
+			Log.Error($"A WebRPC call failed. {reason}\n{rawResponse.DebugMessage}");
+
+			if (onWebRpcError == null)
+			{
+				return;
+			}
+
+			foreach (Delegate listener in onWebRpcError.GetInvocationList())
+			{
+				try
+				{
+					((Action<OperationResponse>)listener)(rawResponse);
+				}
+				catch (Exception e)
+				{
+					Log.Exception(e);
+				}
 			}
 		}
 
@@ -318,6 +391,8 @@ namespace ImpossibleOdds.Photon.WebRpc
 			protected readonly ISerializationDefinition urlDefinition;
 			protected readonly string requestIdKey;
 			protected readonly string responseIdKey;
+			// Kept separate from UnityEngine.Random, so that generating identifiers doesn't change the game's random sequence.
+			private readonly System.Random idRandom = new System.Random();
 			private int generatedIdLength = DefaultIdLength;
 
 			/// <summary>
@@ -440,9 +515,12 @@ namespace ImpossibleOdds.Photon.WebRpc
 			{
 				char[] requestIdChars = new char[generatedIdLength];
 
-				for (int i = 0; i < generatedIdLength; ++i)
+				lock (idRandom)
 				{
-					requestIdChars[i] = IdGenerationPool[UnityEngine.Random.Range(0, IdGenerationPool.Length)];
+					for (int i = 0; i < requestIdChars.Length; ++i)
+					{
+						requestIdChars[i] = IdGenerationPool[idRandom.Next(IdGenerationPool.Length)];
+					}
 				}
 
 				return new string(requestIdChars);

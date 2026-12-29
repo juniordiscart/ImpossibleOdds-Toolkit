@@ -3,6 +3,7 @@ namespace ImpossibleOdds.Addressables.Tests
 	using System;
 	using System.Collections;
 	using System.Collections.Generic;
+	using System.Threading.Tasks;
 	using NUnit.Framework;
 	using UnityEngine;
 	using UnityEngine.AddressableAssets;
@@ -52,34 +53,27 @@ namespace ImpossibleOdds.Addressables.Tests
 		}
 
 		[Test]
-		public void OnCompleted_UntypedSubscriber_DoesNotThrow()
-		{
-			TestOperation<GameObject> operation = new TestOperation<GameObject>();
-			ComponentLoadingHandle<BoxCollider> handle = new ComponentLoadingHandle<BoxCollider>(operation.Start());
-			IAddressablesLoadingHandle untyped = handle;
-
-			Assert.DoesNotThrow(() => untyped.onCompleted += OnUntypedCompleted);
-			Assert.DoesNotThrow(() => untyped.onCompleted -= OnUntypedCompleted);
-			handle.Dispose();
-		}
-
-		[Test]
 		public void OnCompleted_AllEventLevels_EachInvokedOnce()
 		{
 			TestOperation<GameObject> operation = new TestOperation<GameObject>();
 			ComponentLoadingHandle<BoxCollider> handle = new ComponentLoadingHandle<BoxCollider>(operation.Start());
 			int untypedCount = 0, typedCount = 0, assetCount = 0, componentCount = 0;
+			object untypedSender = null, typedSender = null, assetSender = null, componentSender = null;
 
-			((IAddressablesLoadingHandle)handle).onCompleted += (h) => untypedCount++;
-			((IAddressablesLoadingHandle<GameObject>)handle).onCompleted += (h) => typedCount++;
-			((AssetLoadingHandle<GameObject>)handle).onCompleted += (h) => assetCount++;
-			handle.onCompleted += (h) => componentCount++;
+			((IAddressablesLoadingHandle)handle).onCompleted += (h) => { untypedCount++; untypedSender = h; };
+			((IAddressablesLoadingHandle<GameObject>)handle).onCompleted += (h) => { typedCount++; typedSender = h; };
+			((AssetLoadingHandle<GameObject>)handle).onCompleted += (h) => { assetCount++; assetSender = h; };
+			handle.onCompleted += (h) => { componentCount++; componentSender = h; };
 			operation.Finish(CreateGameObject(), true);
 
 			Assert.AreEqual(1, untypedCount);
 			Assert.AreEqual(1, typedCount);
 			Assert.AreEqual(1, assetCount);
 			Assert.AreEqual(1, componentCount);
+			Assert.AreSame(handle, untypedSender);
+			Assert.AreSame(handle, typedSender);
+			Assert.AreSame(handle, assetSender);
+			Assert.AreSame(handle, componentSender);
 			handle.Dispose();
 		}
 
@@ -229,13 +223,16 @@ namespace ImpossibleOdds.Addressables.Tests
 		{
 			TestOperation<GameObject> operation = new TestOperation<GameObject>();
 			ComponentLoadingHandle<BoxCollider> handle = new ComponentLoadingHandle<BoxCollider>(operation.Start());
-			operation.Finish(CreateGameObject(), true);
-			Assert.IsNotNull(handle.Component);
+			GameObject result = CreateGameObject();
+			operation.Finish(result, true);
+			Assert.AreSame(result.GetComponent<BoxCollider>(), handle.Component);
 
 			handle.Dispose();
-			Assert.DoesNotThrow(() => handle.Dispose());
+			handle.Dispose();
 
 			Assert.AreEqual(1, operation.DestroyCount);
+			Assert.AreEqual(TaskStatus.RanToCompletion, handle.Task.Status, "Disposing after completion shouldn't cancel the task.");
+			Assert.AreSame(result, handle.Task.Result);
 			Assert.IsTrue(handle.IsDone);
 			Assert.IsFalse(handle.IsSuccess);
 			Assert.IsNull(handle.Result);
@@ -257,8 +254,5 @@ namespace ImpossibleOdds.Addressables.Tests
 			yield return null;
 			yield return null;
 		}
-
-		private static void OnUntypedCompleted(IAddressablesLoadingHandle handle)
-		{ }
 	}
 }

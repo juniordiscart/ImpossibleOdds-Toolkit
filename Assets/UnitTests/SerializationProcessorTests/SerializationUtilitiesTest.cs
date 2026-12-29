@@ -90,6 +90,14 @@ namespace Tests
 			Assert.Throws<SerializationException>(() => SerializationUtilities.PostProcessValue("D", typeof(TestEnum)));
 			Assert.Throws<SerializationException>(() => SerializationUtilities.PostProcessValue(1.5, typeof(TestEnum)));
 			Assert.Throws<SerializationException>(() => SerializationUtilities.PostProcessValue(new object(), typeof(TestEnum)));
+			Assert.Throws<SerializationException>(() => SerializationUtilities.PostProcessValue('A', typeof(TestEnum)), "A char isn't read as its character code.");
+		}
+
+		[Test]
+		public void CharIsNotANumericIntegralType()
+		{
+			Assert.IsFalse(SerializationUtilities.IsNumericIntegralType(typeof(char)));
+			Assert.IsTrue(SerializationUtilities.IsNumericIntegralType(typeof(ushort)), "The numeric type of the same size still is one.");
 		}
 
 		[Test]

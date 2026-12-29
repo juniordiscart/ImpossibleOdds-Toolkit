@@ -19,6 +19,11 @@ namespace ImpossibleOdds.Serialization.Processors
 
 		public IParallelProcessingFeature ParallelProcessingFeature { get; set; }
 
+		/// <summary>
+		/// Decides whether members with a null value are written or left out. Without it, null values are written.
+		/// </summary>
+		public INullValueHandlingFeature NullValueHandlingFeature { get; set; }
+
 		public ILookupTypeResolutionFeature TypeResolutionFeature { get; set; }
 
 		public ILookupSerializationConfiguration Configuration { get; }
@@ -134,6 +139,7 @@ namespace ImpossibleOdds.Serialization.Processors
 				return null;
 			}
 
+			ThrowIfTypeKeyOverlapsMember(objectToSerialize.GetType());
 			ISerializableMember[] sourceMembers = SerializationUtilities.GetTypeMap(objectToSerialize.GetType()).GetUniqueSerializableMembers(Configuration.MemberAttribute);
 			IDictionary targetLookup = Configuration.CreateLookupInstance(sourceMembers.Length + 1); // Include capacity for type information.
 
@@ -148,9 +154,51 @@ namespace ImpossibleOdds.Serialization.Processors
 		/// </summary>
 		protected virtual void DeserializeInto(object deserializationTarget, IDictionary source, in SerializationContext context)
 		{
+			ThrowIfTypeKeyOverlapsMember(deserializationTarget.GetType());
 			InvokeOnDeserializationCallback(deserializationTarget, source);
 			DeserializeMembers(deserializationTarget, source, context);
 			InvokeOnDeserializedCallback(deserializationTarget, source);
+		}
+
+		/// <summary>
+		/// Type information stored under the default key of the type resolution feature would overwrite a member with that key, or be read from it.
+		/// Only an explicit key override may share its key with a member, which then holds the type information.
+		/// The base types are checked as well, as data deserialized to a base type is checked for the type information of all its sub-types.
+		/// </summary>
+		private void ThrowIfTypeKeyOverlapsMember(Type type)
+		{
+			if (!SupportsTypeResolution)
+			{
+				return;
+			}
+
+			ILookupTypeResolutionParameter defaultKeyParameter = null;
+			// Stops before object and ValueType, as every type marker in the project applies to them.
+			for (Type current = type; (current != null) && (current != typeof(object)) && (current != typeof(ValueType)) && (defaultKeyParameter == null); current = current.BaseType)
+			{
+				foreach (ITypeResolutionParameter parameter in SerializationUtilities.GetTypeMap(current).GetTypeResolutionParameters(TypeResolutionFeature.TypeResolutionAttribute))
+				{
+					if ((parameter is ILookupTypeResolutionParameter lookupParameter) && (lookupParameter.KeyOverride == null))
+					{
+						defaultKeyParameter = lookupParameter;
+						break;
+					}
+				}
+			}
+
+			if (defaultKeyParameter == null)
+			{
+				return;
+			}
+
+			object typeKey = TypeResolutionFeature.TypeResolutionKey;
+			foreach (ISerializableMember member in SerializationUtilities.GetTypeMap(type).GetSerializableMembers(Configuration.MemberAttribute))
+			{
+				if (Equals(Configuration.GetLookupKey(member), typeKey))
+				{
+					throw new SerializationException($"The member '{member.Member.Name}' of type {member.Member.DeclaringType?.Name} is stored under the key '{typeKey}', which is where the type information for {defaultKeyParameter.Target.Name} is stored by default. Give the member another key, or set the {nameof(ILookupTypeResolutionParameter.KeyOverride)} of the type information to '{typeKey}' if the member is meant to hold it.");
+				}
+			}
 		}
 
 		/// <summary>
@@ -166,6 +214,8 @@ namespace ImpossibleOdds.Serialization.Processors
 					instanceType = targetType;
 					return SerializationUtilities.IsNullableType(targetType);
 				case IDictionary dictionary:
+					// Checked before resolving, as an overlapping member would be read as type information.
+					ThrowIfTypeKeyOverlapsMember(targetType);
 					instanceType =
 						SupportsTypeResolution ?
 							TypeResolutionFeature.FindTypeInSourceData(targetType, dictionary, context) :
@@ -190,13 +240,21 @@ namespace ImpossibleOdds.Serialization.Processors
 			}
 			else
 			{
+				Type sourceType = source.GetType();
 				foreach (ISerializableMember sourceMember in sourceMembers)
 				{
+					object value = sourceMember.GetValue(source);
+					if (ShouldSkipMember(sourceType, sourceMember, value))
+					{
+						continue;
+					}
+
+					object processedValue = Serializer.Serialize(value, context);
+
 					object processedKey = Serializer.Serialize(Configuration.GetLookupKey(sourceMember), context);
-					object processedValue = Serializer.Serialize(sourceMember.GetValue(source), context);
 					if (!targetLookup.Contains(processedKey))
 					{
-						SerializationUtilities.InsertInLookup(targetLookup, collectionInfo, processedKey, processedValue, context.Definition.FormatProvider);
+						SerializationUtilities.InsertInLookup(targetLookup, collectionInfo, processedKey, processedValue);
 					}
 				}
 			}
@@ -214,21 +272,39 @@ namespace ImpossibleOdds.Serialization.Processors
 		/// </summary>
 		private void SerializeInParallel(object source, ISerializableMember[] sourceMembers, IDictionary targetLookup, DictionaryCollectionTypeInfo collectionInfo, in SerializationContext context)
 		{
+			Type sourceType = source.GetType();
 			object[] keys = new object[sourceMembers.Length];
 			object[] values = new object[sourceMembers.Length];
+			bool[] skipped = new bool[sourceMembers.Length];
 			ParallelProcessingFeature.ProcessIndices(context, sourceMembers.Length, (index, workerContext) =>
 			{
-				keys[index] = Serializer.Serialize(Configuration.GetLookupKey(sourceMembers[index]), workerContext);
-				values[index] = Serializer.Serialize(sourceMembers[index].GetValue(source), workerContext);
+				object value = sourceMembers[index].GetValue(source);
+				skipped[index] = ShouldSkipMember(sourceType, sourceMembers[index], value);
+				if (!skipped[index])
+				{
+					values[index] = Serializer.Serialize(value, workerContext);
+					keys[index] = Serializer.Serialize(Configuration.GetLookupKey(sourceMembers[index]), workerContext);
+				}
 			});
 
 			for (int index = 0; index < sourceMembers.Length; ++index)
 			{
-				if (!targetLookup.Contains(keys[index]))
+				if (!skipped[index] && !targetLookup.Contains(keys[index]))
 				{
-					SerializationUtilities.InsertInLookup(targetLookup, collectionInfo, keys[index], values[index], context.Definition.FormatProvider);
+					SerializationUtilities.InsertInLookup(targetLookup, collectionInfo, keys[index], values[index]);
 				}
 			}
+		}
+
+		/// <summary>
+		/// A member with a null value is left out of the data when the null value handling says so, unless it is required.
+		/// The decision is based on the member's own value, so a value that is serialized to null is still written.
+		/// </summary>
+		private bool ShouldSkipMember(Type sourceType, ISerializableMember sourceMember, object value)
+		{
+			return
+				(value == null) &&
+				!ShouldWriteNullMember(sourceType, sourceMember, RequiredValueFeature, NullValueHandlingFeature);
 		}
 
 		private void DeserializeMembers(object target, IDictionary source, in SerializationContext context)
@@ -296,27 +372,32 @@ namespace ImpossibleOdds.Serialization.Processors
 				throw new SerializationException($"The member '{targetMember.Member.Name}' is marked as required on type {targetMember.Member.DeclaringType.Name} but is not present in the source.");
 			}
 
-			Log.Warning($"The source does not contain a value associated with key '{key}' for a target of type {targetType.Name}.");
+			// A member that isn't required is left untouched.
 			return false;
 		}
 
 		private object DeserializeMember(IDictionary source, Type targetType, ISerializableMember targetMember, in SerializationContext context)
 		{
-			object result = Serializer.Deserialize(targetMember.MemberType, source[Configuration.GetLookupKey(targetMember)], context);
+			// A null value is checked here rather than by the deserializer, so that the error names the member.
+			object sourceValue = source[Configuration.GetLookupKey(targetMember)];
+			object result = (sourceValue != null) ? Serializer.Deserialize(targetMember.MemberType, sourceValue, context) : null;
 
 			if (result != null)
 			{
 				return result;
 			}
 
-			// If the value is not allowed to be null, then quit.
 			if (SupportsRequiredValues && !RequiredValueFeature.IsValueValid(targetType, targetMember, null))
 			{
 				throw new SerializationException($"The member '{targetMember.Member.Name}' is marked as required on type {targetMember.Member.DeclaringType.Name} but the value is null in the source.");
 			}
 
-			Type memberType = targetMember.MemberType;
-			return memberType.IsValueType ? Activator.CreateInstance(memberType, true) : null;
+			if (!SerializationUtilities.IsNullableType(targetMember.MemberType))
+			{
+				throw new SerializationException(GetNullNotAllowedMessage(targetMember));
+			}
+
+			return null;
 		}
 	}
 }

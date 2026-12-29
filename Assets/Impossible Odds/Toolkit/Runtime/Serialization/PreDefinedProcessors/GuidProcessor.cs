@@ -10,25 +10,22 @@ namespace ImpossibleOdds.Serialization.Processors
 		private string guidFormat = "D";
 		
 		/// <summary>
-		/// The format to serialize Guid values.
+		/// The format to serialize Guid values: one of the standard Guid formats "D", "N", "B", "P" or "X", in upper or lower case.
+		/// Null or empty uses the default format "D". Values are read in any of these formats, regardless of this setting.
 		/// </summary>
 		public string Format
 		{
 			get => guidFormat;
 			set
 			{
-				switch (value)
+				// Empty is accepted as the default format, like Guid.ToString does.
+				if (string.IsNullOrEmpty(value) || ((value.Length == 1) && ("DNBPX".IndexOf(char.ToUpperInvariant(value[0])) >= 0)))
 				{
-					case null:
-					case "D":
-					case "N":
-					case "B":
-					case "P":
-					case "X":
-						guidFormat = value;
-						break;
-					default:
-						throw new ArgumentOutOfRangeException($"{nameof(Format)} is expected to be one of the following values: null, \"\", 'D', 'N', 'B', 'P' or 'X'.");
+					guidFormat = value;
+				}
+				else
+				{
+					throw new ArgumentOutOfRangeException(nameof(value), value, $"{nameof(Format)} is expected to be null, empty, or one of the formats 'D', 'N', 'B', 'P' or 'X', in upper or lower case.");
 				}
 			}
 		}
@@ -81,12 +78,12 @@ namespace ImpossibleOdds.Serialization.Processors
 					{
 						return Guid.Parse(guidStr);
 					}
-					catch (Exception e)
+					catch (FormatException e)
 					{
-						throw new SerializationException($"Failed to parse the string value to a value of type {nameof(Guid)}.", e);
+						throw new SerializationException($"Failed to parse '{guidStr}' as a value of type {nameof(Guid)}.", e);
 					}
 				default:
-					throw new SerializationException($"Failed to deserialize to a value of type {nameof(Decimal)}.");
+					throw new SerializationException($"Failed to deserialize a value of type {dataToDeserialize?.GetType().Name ?? "null"} to a value of type {nameof(Guid)}.");
 			}
 		}
 

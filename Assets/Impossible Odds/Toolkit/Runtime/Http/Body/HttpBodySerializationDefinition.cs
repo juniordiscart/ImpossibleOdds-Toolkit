@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using ImpossibleOdds.Json;
 using ImpossibleOdds.Serialization;
@@ -11,12 +10,13 @@ namespace ImpossibleOdds.Http
 	/// <summary>
 	/// Serialization definition for the body of HTTP requests.
 	/// </summary>
-	public class HttpBodySerializationDefinition : ISerializationDefinition
+	public class HttpBodySerializationDefinition : ISerializationDefinition, ISerializationConfigurationProvider
 	{
 		private readonly ISerializationProcessor[] serializationProcessors;
 		private readonly IDeserializationProcessor[] deserializationProcessors;
 		private readonly ParallelProcessingFeature parallelProcessingFeature;
 		private readonly LookupTypeResolutionFeature typeResolutionFeature;
+		private readonly NullValueHandlingFeature nullValueHandlingFeature = new NullValueHandlingFeature();
 
 		/// <inheritdoc />
 		public IReadOnlyList<ISerializationProcessor> SerializationProcessors => serializationProcessors;
@@ -28,7 +28,10 @@ namespace ImpossibleOdds.Http
 		public HashSet<Type> SupportedTypes { get; }
 
 		/// <inheritdoc />
-		public IFormatProvider FormatProvider { get; set; } = CultureInfo.InvariantCulture;
+		public ILookupSerializationConfiguration LookupConfiguration { get; }
+
+		/// <inheritdoc />
+		public ISequenceSerializationConfiguration SequenceConfiguration { get; }
 
 		/// <summary>
 		/// Enable or disable the parallel processing of data across the data processors.
@@ -37,6 +40,17 @@ namespace ImpossibleOdds.Http
 		{
 			get => parallelProcessingFeature.Enabled;
 			set => parallelProcessingFeature.Enabled = value;
+		}
+
+		/// <summary>
+		/// How members with a null value are written: <see cref="NullValueHandling.Include"/> (default) writes them with a null value,
+		/// <see cref="NullValueHandling.Ignore"/> leaves them out. A member can override this on its attribute, and a member marked as required is always written.
+		/// Also applies to the properties of anonymous objects. List entries and dictionary values are always written.
+		/// </summary>
+		public NullValueHandling NullValueHandling
+		{
+			get => nullValueHandlingFeature.DefaultHandling;
+			set => nullValueHandlingFeature.DefaultHandling = value;
 		}
 
 		/// <summary>
@@ -69,6 +83,8 @@ namespace ImpossibleOdds.Http
 
 			ILookupSerializationConfiguration lookupConfiguration = new HttpBodyLookupConfiguration();
 			ISequenceSerializationConfiguration sequenceConfiguration = new HttpBodySequenceConfiguration();
+			LookupConfiguration = lookupConfiguration;
+			SequenceConfiguration = sequenceConfiguration;
 
 			PrimitiveProcessingMethod defaultProcessingMethod =
 #if IMPOSSIBLE_ODDS_JSON_UNITY_TYPES_AS_ARRAY
@@ -101,9 +117,13 @@ namespace ImpossibleOdds.Http
 					AliasFeature = new EnumAliasFeature<HttpEnumStringAttribute, HttpEnumAliasAttribute>()
 				},
 				new PrimitiveTypeProcessor(),
+				new DecimalProcessor(),
 				new DateTimeProcessor(),
+				new TimeSpanProcessor(),
 				new VersionProcessor(),
 				new GuidProcessor(),
+				new IPAddressProcessor(),
+				new IPEndPointProcessor(),
 				new StringProcessor(),
 				new Vector2Processor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
 				new Vector2IntProcessor(sequenceConfiguration, lookupConfiguration, defaultProcessingMethod),
@@ -121,6 +141,11 @@ namespace ImpossibleOdds.Http
 				{
 					ParallelProcessingFeature = parallelProcessingFeature
 				},
+				new AnonymousTypeObjectProcessor(lookupConfiguration)
+				{
+					ParallelProcessingFeature = parallelProcessingFeature,
+					NullValueHandlingFeature = nullValueHandlingFeature
+				},
 				new CustomObjectSequenceProcessor(sequenceConfiguration)
 				{
 					TypeResolutionFeature = new SequenceTypeResolutionFeature<HttpTypeIndexAttribute>(0),
@@ -129,6 +154,7 @@ namespace ImpossibleOdds.Http
 				},
 				new CustomObjectLookupProcessor(lookupConfiguration)
 				{
+					NullValueHandlingFeature = nullValueHandlingFeature,
 					TypeResolutionFeature = typeResolutionFeature,
 					CallbackFeature = new CallBackFeature<OnHttpBodySerializingAttribute, OnHttpBodySerializedAttribute, OnHttpBodyDeserializingAttribute, OnHttpBodyDeserializedAttribute>(),
 					RequiredValueFeature = new RequiredValueFeature<HttpBodyRequiredAttribute>(),

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Xml.Linq;
 using ImpossibleOdds.Serialization;
@@ -11,22 +10,20 @@ namespace ImpossibleOdds.Xml
 {
 	public class XmlSerializationDefinition : IXmlSerializationDefinition
 	{
-		public const string XmlSchemaURL = "http://www.w3.org/2001/XMLSchema-instance";
+		public const string XmlSchemaUrl = "http://www.w3.org/2001/XMLSchema-instance";
 		public const string XmlSchemaPrefix = "xsi";
 		public const string XmlTypeKey = "type";
 
 		private readonly ISerializationProcessor[] serializationProcessors;
 		private readonly IDeserializationProcessor[] deserializationProcessors;
 		private readonly ParallelProcessingFeature parallelProcessingFeature;
+		private readonly NullValueHandlingFeature nullValueHandlingFeature = new NullValueHandlingFeature();
 
 		/// <inheritdoc />
 		public IReadOnlyList<ISerializationProcessor> SerializationProcessors => serializationProcessors;
 
 		/// <inheritdoc />
 		public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
-
-		/// <inheritdoc />
-		public IFormatProvider FormatProvider { get; set; } = CultureInfo.InvariantCulture;
 
 		/// <inheritdoc />
 		public HashSet<Type> SupportedTypes { get; }
@@ -46,6 +43,17 @@ namespace ImpossibleOdds.Xml
 		{
 			get => parallelProcessingFeature.Enabled;
 			set => parallelProcessingFeature.Enabled = value;
+		}
+
+		/// <summary>
+		/// How members with a null value are written: <see cref="NullValueHandling.Include"/> (default) writes them as an element marked with <c>xsi:nil</c>,
+		/// <see cref="NullValueHandling.Ignore"/> leaves them out. A member can override this on its attribute, and a member marked as required is always written.
+		/// Members written as an XML attribute are always left out, as an attribute can't represent a null value. List entries and dictionary values are always written.
+		/// </summary>
+		public NullValueHandling NullValueHandling
+		{
+			get => nullValueHandlingFeature.DefaultHandling;
+			set => nullValueHandlingFeature.DefaultHandling = value;
 		}
 
 		public XmlSerializationDefinition()
@@ -81,6 +89,15 @@ namespace ImpossibleOdds.Xml
 				typeof(XElement)
 			};
 
+			XmlSequenceProcessor sequenceProcessor = new XmlSequenceProcessor()
+			{
+				ParallelProcessingFeature = parallelProcessingFeature
+			};
+
+			CallBackFeature<OnXmlSerializingAttribute, OnXmlSerializedAttribute, OnXmlDeserializingAttribute, OnXmlDeserializedAttribute> callbackFeature =
+				new CallBackFeature<OnXmlSerializingAttribute, OnXmlSerializedAttribute, OnXmlDeserializingAttribute, OnXmlDeserializedAttribute>();
+			RequiredValueFeature<XmlRequiredAttribute> requiredValueFeature = new RequiredValueFeature<XmlRequiredAttribute>();
+
 			List<IProcessor> processors = new List<IProcessor>()
 			{
 				new NullValueProcessor(),
@@ -89,11 +106,14 @@ namespace ImpossibleOdds.Xml
 				{
 					AliasFeature = new EnumAliasFeature<XmlEnumStringAttribute, XmlEnumAliasAttribute>()
 				},
-				new PrimitiveTypeProcessor(),
+				new XmlPrimitiveTypeProcessor(),
 				new DecimalProcessor(),
 				new DateTimeProcessor(),
+				new TimeSpanProcessor(),
 				new VersionProcessor(),
 				new GuidProcessor(),
+				new IPAddressProcessor(),
+				new IPEndPointProcessor(),
 				new StringProcessor(),
 				new XmlVector2Processor(defaultProcessingMethod),
 				new XmlVector2IntProcessor(defaultProcessingMethod),
@@ -107,15 +127,19 @@ namespace ImpossibleOdds.Xml
 				{
 					ParallelProcessingFeature = parallelProcessingFeature
 				},
-				new XmlSequenceProcessor()
+				// Before the regular sequence processor, as both accept lists.
+				new XmlCustomSequenceProcessor(TypeResolutionFeature, sequenceProcessor)
 				{
-					ParallelProcessingFeature = parallelProcessingFeature
+					CallbackFeature = callbackFeature,
+					RequiredValueFeature = requiredValueFeature
 				},
+				sequenceProcessor,
 				new XmlCustomObjectProcessor(TypeResolutionFeature)
 				{
-					CallbackFeature = new CallBackFeature<OnXmlSerializingAttribute, OnXmlSerializedAttribute, OnXmlDeserializingAttribute, OnXmlDeserializedAttribute>(),
-					RequiredValueFeature = new RequiredValueFeature<XmlRequiredAttribute>(),
-					ParallelProcessingFeature = parallelProcessingFeature
+					CallbackFeature = callbackFeature,
+					RequiredValueFeature = requiredValueFeature,
+					ParallelProcessingFeature = parallelProcessingFeature,
+					NullValueHandlingFeature = nullValueHandlingFeature
 				},
 			};
 

@@ -17,7 +17,7 @@ namespace ImpossibleOdds.Serialization.Processors
 
             if (!enumType.IsEnum)
             {
-                throw new ArgumentException($"Type {enumType.Name} is not an enum.");
+                throw new ArgumentException($"Type {enumType.Name} is not an enum.", nameof(enumType));
             }
 
             return EnumTypeCache.GetOrAdd(enumType, _ => new EnumSerializationReflectionMap(enumType));
@@ -41,7 +41,7 @@ namespace ImpossibleOdds.Serialization.Processors
                 {
                     null or "" => "G",
                     "G" or "g" or "F" or "f" or "D" or "d" or "X" or "x" => value,
-                    _ => throw new ArgumentOutOfRangeException($"{nameof(Format)} is expected to be one of the following values: null, \"\", 'G', 'g', 'F', 'f', 'D', 'd', 'X' or 'x'.")
+                    _ => throw new ArgumentOutOfRangeException(nameof(value), value, $"{nameof(Format)} is expected to be one of the following values: null, \"\", 'G', 'g', 'F', 'f', 'D', 'd', 'X' or 'x'.")
                 };
             }
         }
@@ -101,10 +101,17 @@ namespace ImpossibleOdds.Serialization.Processors
         /// </summary>
         protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
         {
-            // If the data is an integral numeric value, try to convert it to a valid value of the enum.
+            // If the data is an integral numeric value, try to convert it to a value of the enum.
             if (SerializationUtilities.IsNumericIntegralType(dataToDeserialize.GetType()) || (dataToDeserialize is Enum))
             {
-                return Enum.ToObject(targetType, dataToDeserialize);
+                try
+                {
+                    return SerializationUtilities.ToEnumValue(targetType, dataToDeserialize);
+                }
+                catch (OverflowException e)
+                {
+                    throw new SerializationException($"The value {dataToDeserialize} doesn't fit in Enum {targetType.Name}, of which the underlying type is {Enum.GetUnderlyingType(targetType).Name}.", e);
+                }
             }
 
             string strValue = (string)dataToDeserialize;
@@ -112,11 +119,11 @@ namespace ImpossibleOdds.Serialization.Processors
             try
             {
                 return
-                    SupportsEnumAlias ? GetEnumTypeCache(targetType).GetEnumValueFor(strValue, AliasFeature) : Enum.Parse(targetType, strValue);
+                    SupportsEnumAlias ? GetEnumTypeCache(targetType).GetEnumValueFor(strValue, AliasFeature) : SerializationUtilities.ParseEnumName(targetType, strValue);
             }
-            catch (Exception e)
+            catch (Exception e) when ((e is ArgumentException) || (e is OverflowException))
             {
-                throw new SerializationException($"Failed to deserialize the value '{strValue}' to a known value of Enum {targetType.Name}", e);
+                throw new SerializationException($"Failed to deserialize the value '{strValue}' to a known value of Enum {targetType.Name}.", e);
             }
         }
 

@@ -118,29 +118,7 @@ namespace ImpossibleOdds
 			{
 				try
 				{
-					foreach (Type executeBeforeType in GetExecuteBefore(script.Type))
-					{
-						if (scripts.TryGetValue(executeBeforeType, out ScriptExecutionInfo other))
-						{
-							script.AddExecuteBefore(other);
-						}
-						else
-						{
-							LogUnknownTarget(script.Type, executeBeforeType);
-						}
-					}
-
-					foreach (Type executeAfterType in GetExecuteAfter(script.Type))
-					{
-						if (scripts.TryGetValue(executeAfterType, out ScriptExecutionInfo other))
-						{
-							other.AddExecuteBefore(script);
-						}
-						else
-						{
-							LogUnknownTarget(script.Type, executeAfterType);
-						}
-					}
+					AddRules(script, scripts);
 				}
 				catch (Exception e)
 				{
@@ -149,6 +127,53 @@ namespace ImpossibleOdds
 			}
 
 			return new List<ScriptExecutionInfo>(scripts.Values);
+		}
+
+		/// <summary>
+		/// Adds the ExecuteBefore and ExecuteAfter rules of the script. A rule that can't be applied is ignored with a warning, and the other rules still apply:
+		/// a target that is the script itself, a target that isn't a MonoBehaviour, or one that Unity has no script for.
+		/// </summary>
+		internal static void AddRules(ScriptExecutionInfo script, IReadOnlyDictionary<Type, ScriptExecutionInfo> scripts)
+		{
+			foreach (Type executeBeforeType in GetExecuteBefore(script.Type))
+			{
+				if (TryGetTarget(script.Type, executeBeforeType, scripts, out ScriptExecutionInfo other))
+				{
+					script.AddExecuteBefore(other);
+				}
+			}
+
+			foreach (Type executeAfterType in GetExecuteAfter(script.Type))
+			{
+				if (TryGetTarget(script.Type, executeAfterType, scripts, out ScriptExecutionInfo other))
+				{
+					other.AddExecuteBefore(script);
+				}
+			}
+		}
+
+		private static bool TryGetTarget(Type type, Type target, IReadOnlyDictionary<Type, ScriptExecutionInfo> scripts, out ScriptExecutionInfo targetScript)
+		{
+			targetScript = null;
+			if (target == type)
+			{
+				Log.Warning($"The execution order rule of {type.Name} that refers to itself is ignored: a script can't execute before or after itself.");
+				return false;
+			}
+
+			if (!typeof(MonoBehaviour).IsAssignableFrom(target))
+			{
+				Log.Warning($"The execution order rule of {type.Name} that refers to {target.Name} is ignored: it doesn't derive from {nameof(MonoBehaviour)}, and Unity only assigns execution orders to those.");
+				return false;
+			}
+
+			if (!scripts.TryGetValue(target, out targetScript))
+			{
+				LogUnknownTarget(type, target);
+				return false;
+			}
+
+			return true;
 		}
 
 		private static void LogInvalidAttribute(Type type, Exception e)

@@ -25,7 +25,7 @@ namespace ImpossibleOdds.Xml
 			/// </summary>
 			CustomObject,
 			/// <summary>
-			/// Each child element is an entry of a list.
+			/// Each child element is an entry of a list. Custom lists, marked with XmlList, also keep the attributes mapped by their members.
 			/// </summary>
 			Sequence,
 			/// <summary>
@@ -39,6 +39,11 @@ namespace ImpossibleOdds.Xml
 		private readonly Dictionary<XName, ChildElementInfo> childElements = new Dictionary<XName, ChildElementInfo>();
 		private readonly HashSet<XName> attributeNames = new HashSet<XName>();
 		private readonly Type entryType;
+
+		/// <summary>
+		/// The entry name of a custom list, applied when the member holding it doesn't name its entries.
+		/// </summary>
+		private readonly XName defaultEntryName;
 
 		public FilterKind Kind { get; }
 
@@ -64,6 +69,19 @@ namespace ImpossibleOdds.Xml
 
 		private XmlFilterSchema(Type targetType, XName typeResolutionKey)
 		{
+			// An interface such as IList<T> or IDictionary<TKey, TValue> is filtered as the type that is created for it.
+			if (targetType.IsInterface)
+			{
+				if (SerializationUtilities.TryGetLookupInstanceType(targetType, out Type lookupType))
+				{
+					targetType = lookupType;
+				}
+				else if (SerializationUtilities.TryGetSequenceInstanceType(targetType, out Type sequenceType))
+				{
+					targetType = sequenceType;
+				}
+			}
+
 			// Match the order in which the XML serialization definition considers its processors.
 			if (typeof(IDictionary).IsAssignableFrom(targetType))
 			{
@@ -73,7 +91,14 @@ namespace ImpossibleOdds.Xml
 			else if (typeof(IList).IsAssignableFrom(targetType))
 			{
 				Kind = FilterKind.Sequence;
-				entryType = targetType.IsArray ? targetType.GetElementType() : new ListCollectionTypeInfo(targetType).elementType;
+				entryType = GetListEntryType(targetType);
+
+				if (Attribute.IsDefined(targetType, typeof(XmlListAttribute), true))
+				{
+					BuildCustomListSchema(targetType, typeResolutionKey);
+					string entryName = ((XmlListAttribute)Attribute.GetCustomAttribute(targetType, typeof(XmlListAttribute), true)).EntryName;
+					defaultEntryName = !string.IsNullOrWhiteSpace(entryName) ? XName.Get(entryName) : null;
+				}
 			}
 			else if (TryBuildCustomObjectSchema(targetType, typeResolutionKey))
 			{
@@ -102,7 +127,8 @@ namespace ImpossibleOdds.Xml
 			{
 				FilterKind.ReadAll => true,
 				FilterKind.CustomObject => attributeNames.Contains(attributeName),
-				_ => false  // Lists and dictionaries only consume their child elements.
+				FilterKind.Sequence => attributeNames.Contains(attributeName),	// Only custom lists map attributes.
+				_ => false  // Dictionaries only consume their child elements.
 			};
 		}
 
@@ -110,18 +136,22 @@ namespace ImpossibleOdds.Xml
 		/// Check whether the child element should be kept for deserialization, and if so, as what type it should be filtered further.
 		/// </summary>
 		/// <param name="elementName">Name of the child element.</param>
-		/// <param name="entryName">For lists: the name each entry must have, or null when any name is accepted.</param>
+		/// <param name="entryNames">For (nested) lists: the name the entries must have on each level of nesting. A level that is null, or beyond the given names, accepts any name.</param>
 		/// <param name="childType">The type to further filter the child element as, or null when it should be read in full.</param>
-		/// <param name="childEntryName">The entry name constraint for the child element's own entries, if it is a list.</param>
+		/// <param name="childEntryNames">The entry name constraints for the child element's own entries, if it is a list.</param>
 		/// <returns>True if the child element should be kept.</returns>
-		public bool TryGetChildType(XName elementName, XName entryName, out Type childType, out XName childEntryName)
+		public bool TryGetChildType(XName elementName, ArraySegment<XName> entryNames, out Type childType, out ArraySegment<XName> childEntryNames)
 		{
-			childEntryName = null;
+			childEntryNames = default;
 
 			switch (Kind)
 			{
 				case FilterKind.Sequence:
+					// The entry name defined by the member holding the list takes precedence over the one of a custom list.
+					// The names of the deeper levels are passed on either way.
+					XName entryName = ((entryNames.Count > 0) ? entryNames[0] : null) ?? defaultEntryName;
 					childType = entryType;
+					childEntryNames = (entryNames.Count > 1) ? entryNames.Slice(1) : default;
 					return (entryName == null) || (elementName == entryName);
 				case FilterKind.Lookup:
 					childType = entryType;
@@ -130,7 +160,7 @@ namespace ImpossibleOdds.Xml
 					if (childElements.TryGetValue(elementName, out ChildElementInfo childInfo))
 					{
 						childType = childInfo.type;
-						childEntryName = childInfo.entryName;
+						childEntryNames = (childInfo.entryNames != null) ? new ArraySegment<XName>(childInfo.entryNames) : default;
 						return true;
 					}
 
@@ -142,12 +172,17 @@ namespace ImpossibleOdds.Xml
 			}
 		}
 
-		private bool TryBuildCustomObjectSchema(Type targetType, XName typeResolutionKey)
+		private static Type GetListEntryType(Type listType)
 		{
-			ITypeResolutionParameter[] typeResolutionParameters = SerializationUtilities.GetTypeMap(targetType).GetTypeResolutionParameters(typeof(XmlTypeAttribute));
+			return listType.IsArray ? listType.GetElementType() : new ListCollectionTypeInfo(listType).elementType;
+		}
 
-			// The actual type may be a sub-type, which is only known once its type information has been read.
-			// So the members of every type the data could resolve to are taken into account.
+		/// <summary>
+		/// The actual type may be a sub-type, which is only known once its type information has been read.
+		/// So the members of every type the data could resolve to are taken into account.
+		/// </summary>
+		private static List<Type> GetCandidateTypes(Type targetType, ITypeResolutionParameter[] typeResolutionParameters)
+		{
 			List<Type> candidateTypes = new List<Type>() { targetType };
 			foreach (ITypeResolutionParameter typeResolutionParameter in typeResolutionParameters)
 			{
@@ -156,6 +191,42 @@ namespace ImpossibleOdds.Xml
 					candidateTypes.Add(typeResolutionParameter.Target);
 				}
 			}
+
+			return candidateTypes;
+		}
+
+		/// <summary>
+		/// Custom lists only map attributes onto their members, and only support type information stored in attributes.
+		/// </summary>
+		private void BuildCustomListSchema(Type targetType, XName typeResolutionKey)
+		{
+			ITypeResolutionParameter[] typeResolutionParameters = SerializationUtilities.GetTypeMap(targetType).GetTypeResolutionParameters(typeof(XmlTypeAttribute));
+
+			foreach (Type candidateType in GetCandidateTypes(targetType, typeResolutionParameters))
+			{
+				foreach (ISerializableMember member in SerializationUtilities.GetTypeMap(candidateType).GetSerializableMembers(typeof(AbstractXmlMemberAttribute)))
+				{
+					if (member.Attribute is XmlAttributeAttribute attributeAttribute)
+					{
+						attributeNames.Add(!string.IsNullOrWhiteSpace(attributeAttribute.Key) ? attributeAttribute.Key : member.Member.Name);
+					}
+				}
+			}
+
+			foreach (ITypeResolutionParameter typeResolutionParameter in typeResolutionParameters)
+			{
+				XmlTypeAttribute xmlTypeAttribute = XmlUtilities.GetXmlTypeAttribute(typeResolutionParameter);
+				if ((xmlTypeAttribute != null) && !xmlTypeAttribute.SetAsElement)
+				{
+					attributeNames.Add(!string.IsNullOrEmpty(xmlTypeAttribute.KeyOverride) ? xmlTypeAttribute.KeyOverride : typeResolutionKey);
+				}
+			}
+		}
+
+		private bool TryBuildCustomObjectSchema(Type targetType, XName typeResolutionKey)
+		{
+			ITypeResolutionParameter[] typeResolutionParameters = SerializationUtilities.GetTypeMap(targetType).GetTypeResolutionParameters(typeof(XmlTypeAttribute));
+			List<Type> candidateTypes = GetCandidateTypes(targetType, typeResolutionParameters);
 
 			if (!candidateTypes.Exists(candidateType => Attribute.IsDefined(candidateType, typeof(XmlObjectAttribute), true)))
 			{
@@ -178,7 +249,7 @@ namespace ImpossibleOdds.Xml
 							AddChildElement(key, null, null);
 							break;
 						case XmlListElementAttribute listElementAttribute:
-							AddChildElement(key, member.MemberType, !string.IsNullOrEmpty(listElementAttribute.EntryName) ? listElementAttribute.EntryName : null);
+							AddChildElement(key, member.MemberType, listElementAttribute.EntryNamePath);
 							break;
 						default:
 							AddChildElement(key, member.MemberType, null);
@@ -211,9 +282,9 @@ namespace ImpossibleOdds.Xml
 			return true;
 		}
 
-		private void AddChildElement(XName key, Type childType, XName entryName)
+		private void AddChildElement(XName key, Type childType, XName[] entryNames)
 		{
-			ChildElementInfo childInfo = new ChildElementInfo(childType, entryName);
+			ChildElementInfo childInfo = new ChildElementInfo(childType, entryNames);
 
 			// When different candidate types map the same key differently, the element can't be filtered further reliably.
 			if (childElements.TryGetValue(key, out ChildElementInfo existingInfo) && !existingInfo.Equals(childInfo))
@@ -229,17 +300,40 @@ namespace ImpossibleOdds.Xml
 		private readonly struct ChildElementInfo : IEquatable<ChildElementInfo>
 		{
 			public readonly Type type;
-			public readonly XName entryName;
+			public readonly XName[] entryNames;
 
-			public ChildElementInfo(Type type, XName entryName)
+			public ChildElementInfo(Type type, XName[] entryNames)
 			{
 				this.type = type;
-				this.entryName = entryName;
+				this.entryNames = entryNames;
 			}
 
 			public bool Equals(ChildElementInfo other)
 			{
-				return (type == other.type) && (entryName == other.entryName);
+				if (type != other.type)
+				{
+					return false;
+				}
+
+				if ((entryNames == null) || (other.entryNames == null))
+				{
+					return entryNames == other.entryNames;
+				}
+
+				if (entryNames.Length != other.entryNames.Length)
+				{
+					return false;
+				}
+
+				for (int i = 0; i < entryNames.Length; ++i)
+				{
+					if (entryNames[i] != other.entryNames[i])
+					{
+						return false;
+					}
+				}
+
+				return true;
 			}
 
 			public override bool Equals(object obj)
@@ -249,7 +343,7 @@ namespace ImpossibleOdds.Xml
 
 			public override int GetHashCode()
 			{
-				return HashCode.Combine(type, entryName);
+				return HashCode.Combine(type, entryNames?.Length ?? -1);
 			}
 		}
 	}

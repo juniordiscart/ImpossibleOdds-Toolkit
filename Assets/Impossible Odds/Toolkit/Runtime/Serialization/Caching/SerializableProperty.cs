@@ -40,7 +40,7 @@ namespace ImpossibleOdds.Serialization.Caching
 		{
 			if (getMethod != null)
 			{
-				return getMethod.Invoke(source, null);
+				return SerializationUtilities.InvokeMember(getMethod, source, null);
 			}
 
 			ReportMissingAccessor("getter", "The value cannot be retrieved. A default value is returned instead.");
@@ -52,7 +52,7 @@ namespace ImpossibleOdds.Serialization.Caching
 		{
 			if (setMethod != null)
 			{
-				setMethod.Invoke(source, new object[] { value });
+				SerializationUtilities.InvokeMember(setMethod, source, new object[] { value });
 			}
 			else
 			{

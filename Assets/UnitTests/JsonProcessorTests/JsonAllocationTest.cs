@@ -159,7 +159,7 @@ namespace Tests
 		[Test]
 		public void ReadingTextToData()
 		{
-			Assert.That(CountAllocations(() => JsonProcessor.Deserialize(itemJson)), Is.LessThanOrEqualTo(43));
+			Assert.That(CountAllocations(() => JsonProcessor.Deserialize(itemJson)), Is.LessThanOrEqualTo(34));
 		}
 
 		[Test]
@@ -173,6 +173,48 @@ namespace Tests
 			int nullAllocations = CountAllocations(() => JsonProcessor.Deserialize(nullValues));
 
 			Assert.That(booleanAllocations, Is.EqualTo(nullAllocations));
+		}
+
+		[TestCase("7")]
+		[TestCase("-2147483648")]
+		[TestCase("9223372036854775807")]
+		[TestCase("18446744073709551615")]
+		public void ReadingAnIntegerOnlyAllocatesItsValue(string integer)
+		{
+			// Integers are parsed without creating a string for their text: each one only allocates its boxed value.
+			// Reading a document has costs of its own, such as the list's storage and growing the reader's buffer for long numbers.
+			// These cancel out by comparing what 16 more values cost, for integers and for nulls.
+			const int Count = 16;
+
+			int integerAllocations = CountAllocationsPerExtraValues(integer, Count);
+			int nullAllocations = CountAllocationsPerExtraValues("null", Count);
+
+			Assert.That(integerAllocations, Is.EqualTo(nullAllocations + Count));
+		}
+
+		/// <summary>
+		/// Counts how many more allocations a list of twice the number of values takes to read.
+		/// </summary>
+		private static int CountAllocationsPerExtraValues(string value, int count)
+		{
+			string values = "[" + string.Join(",", Enumerable.Repeat(value, count)) + "]";
+			string twiceTheValues = "[" + string.Join(",", Enumerable.Repeat(value, count * 2)) + "]";
+			return CountAllocations(() => JsonProcessor.Deserialize(twiceTheValues)) - CountAllocations(() => JsonProcessor.Deserialize(values));
+		}
+
+		[Test]
+		public void SkippedMembersAreNotRead()
+		{
+			// Deserializing onto an object only reads the members it defines. The others are skipped without being kept,
+			// so they allocate nothing, however much data they hold. Both texts have the same keys, which are read either way.
+			Item target = new Item();
+			string smallUnknownValue = "{\"Unknown\":0,\"Id\":1}";
+			string largeUnknownValue = "{\"Unknown\":[\"a\",\"some longer text\",{\"x\":[1.5,true,null,{\"y\":\"z\"}]},[[],[]],-1e5],\"Id\":1}";
+
+			int smallAllocations = CountAllocations(() => JsonProcessor.Deserialize(target, smallUnknownValue));
+			int largeAllocations = CountAllocations(() => JsonProcessor.Deserialize(target, largeUnknownValue));
+
+			Assert.That(largeAllocations, Is.EqualTo(smallAllocations));
 		}
 
 		/// <summary>

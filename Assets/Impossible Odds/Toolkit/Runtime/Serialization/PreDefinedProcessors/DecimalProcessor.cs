@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 
 namespace ImpossibleOdds.Serialization.Processors
 {
@@ -33,7 +34,7 @@ namespace ImpossibleOdds.Serialization.Processors
             }
 
             decimal value = (decimal)objectToSerialize;
-            return value.ToString(context.Definition.FormatProvider);
+            return value.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <inheritdoc />
@@ -61,7 +62,8 @@ namespace ImpossibleOdds.Serialization.Processors
                 case string dStr:
                     try
                     {
-                        return decimal.Parse(dStr);
+                        // Read with the invariant culture the value is written with, rather than the current culture.
+                        return decimal.Parse(dStr, NumberStyles.Number, CultureInfo.InvariantCulture);
                     }
                     catch (Exception e)
                     {
@@ -70,7 +72,7 @@ namespace ImpossibleOdds.Serialization.Processors
                 case IConvertible convertible:
                     try
                     {
-                        return convertible.ToDecimal(context.Definition.FormatProvider);
+                        return convertible.ToDecimal(CultureInfo.InvariantCulture);
                     }
                     catch (Exception e)
                     {

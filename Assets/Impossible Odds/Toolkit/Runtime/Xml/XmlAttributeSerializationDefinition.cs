@@ -1,10 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Xml.Linq;
 using ImpossibleOdds.Serialization;
 using ImpossibleOdds.Serialization.Processors;
+using ImpossibleOdds.Xml.Processors;
 
 namespace ImpossibleOdds.Xml
 {
@@ -19,9 +19,6 @@ namespace ImpossibleOdds.Xml
 
 		/// <inheritdoc />
 		public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
-
-		/// <inheritdoc />
-		public IFormatProvider FormatProvider { get; set; } = CultureInfo.InvariantCulture;
 
 		/// <inheritdoc />
 		public HashSet<Type> SupportedTypes { get; }
@@ -48,11 +45,14 @@ namespace ImpossibleOdds.Xml
 				{
 					AliasFeature = new EnumAliasFeature<XmlEnumStringAttribute, XmlEnumAliasAttribute>()
 				},
-				new PrimitiveTypeProcessor(),
+				new XmlPrimitiveTypeProcessor(),
 				new DecimalProcessor(),
 				new DateTimeProcessor(),
+				new TimeSpanProcessor(),
 				new VersionProcessor(),
 				new GuidProcessor(),
+				new IPAddressProcessor(),
+				new IPEndPointProcessor(),
 				new StringProcessor(),
 			};
 

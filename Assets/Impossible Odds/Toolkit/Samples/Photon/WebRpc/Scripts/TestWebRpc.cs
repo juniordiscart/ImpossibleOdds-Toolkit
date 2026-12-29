@@ -63,6 +63,13 @@ namespace ImpossibleOdds.Examples.Photon.WebRpc
 			{
 				network.PurgeDelegatesOf(this);
 			}
+
+			// Unregisters the messenger from the Photon client, and stops any pending calls.
+			if (messenger != null)
+			{
+				messenger.Dispose();
+				messenger = null;
+			}
 		}
 
 		private void Connect()
@@ -110,7 +117,15 @@ namespace ImpossibleOdds.Examples.Photon.WebRpc
 		[WebRpcResponseCallback(typeof(UpdateLeaderboardResponse))]
 		private void OnUpdateLeaderboardResponse(UpdateLeaderboardRequest request, UpdateLeaderboardResponse response, WebRpcMessageHandle handle)
 		{
-			LogMessage("Received update leaderboard respone:");
+			// The response is null when it couldn't be processed, e.g. when its data doesn't fit the response type.
+			if (response == null)
+			{
+				LogMessage($"The update leaderboard response couldn't be processed: {handle.ProcessingException?.Message}");
+				LogMessage(string.Empty);
+				return;
+			}
+
+			LogMessage("Received update leaderboard response:");
 			response.ToString(logBuilder);
 
 			if (!string.IsNullOrWhiteSpace(handle.DebugMessage))

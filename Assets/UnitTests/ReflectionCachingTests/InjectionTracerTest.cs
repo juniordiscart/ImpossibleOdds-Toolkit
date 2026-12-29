@@ -219,5 +219,24 @@ namespace Tests
 			DependencyInjector.Inject(container, new Target());
 			LogAssert.NoUnexpectedReceived();
 		}
+
+		[Test]
+		public void LogTracerCanShowOnlyProblemsOfFilteredTargets()
+		{
+			DependencyInjector.Tracer = new LogInjectionTracer()
+			{
+				LogInjected = false,
+				TargetFilter = target => target is Target
+			};
+
+			DependencyContainer container = new DependencyContainer("Test container");
+			container.Register(new InstanceBinding<Service>(new Service()));
+
+			LogAssert.Expect(LogType.Warning, new Regex(@"^\[DI\] Target\.missing skipped: no binding for MissingService in 'Test container'\.$"));
+			DependencyInjector.Inject(container, new Target());
+			// Its interface member has no binding either, but the filter leaves it out.
+			DependencyInjector.Inject(container, new InterfaceTarget());
+			LogAssert.NoUnexpectedReceived();
+		}
 	}
 }

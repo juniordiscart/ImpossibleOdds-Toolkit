@@ -14,6 +14,10 @@ Changelog:
 
 ### General
 
+#### Added
+
+* Added an agent skill that teaches AI coding assistants how to use the toolkit's dependency injection, Runnables, state machines, Weblink, HTTP, Photon WebRPC, Addressables, JSON, XML, serialization framework and core utilities. It ships with the package, and the new AI Coding Assistants section of the Impossible Odds project settings copies it to the project's `.agents/skills` folder, and optionally to `.claude/skills` for Claude Code.
+
 #### Updated
 
 * **Breaking**: the minimum Unity version is now Unity 6.0.
@@ -30,15 +34,18 @@ Changelog:
 
 #### Updated
 
+* **Breaking**: `IProjectSetting.DisplayGUI` was replaced by `CreateUI`, which returns a `VisualElement`. Settings also expose `Keywords` for search and a `Changed` event. Subclasses of `AbstractSingleSetting` implement `ToggleLabel` and `GetDescription` instead of drawing their own controls.
 * `PurgeDelegatesOf` now walks the type hierarchy of an instance, and only touches static delegates and methods declared on the exact type when a `Type` is passed. Lambdas, anonymous methods and local functions are never removed, so refactoring one can't change whether it gets purged.
 * Reworked the script execution order: scripts keep their current execution order value if it satisfies their rules, and are otherwise moved by the smallest amount needed. `ExecuteBefore` and `ExecuteAfter` are now also checked against `ExecuteAt` values. The attributes are inherited by subclasses, while a rule's target matches that exact type only. Conflicts and cycles log an error and change nothing.
 * `ThrowIfNull`, `ThrowIfNullOrEmpty` and `ThrowIfNullOrWhitespace` mark their argument as `[NotNull]` for nullable analysis.
 * The Impossible Odds project settings page is rebuilt with UI Toolkit. It now shows up when searching the Project Settings window, and the _Apply_ button is only enabled when there are changes to apply.
-* **Breaking**: `IProjectSetting.DisplayGUI` was replaced by `CreateUI`, which returns a `VisualElement`. Settings also expose `Keywords` for search and a `Changed` event. Subclasses of `AbstractSingleSetting` implement `ToggleLabel` and `GetDescription` instead of drawing their own controls.
 
 #### Fixed
 
-* Fixed `TryFindIndex` throwing on null list elements.
+* Fixed `TryFindIndex` throwing on null list and array elements.
+* Fixed an `ExecuteBefore` or `ExecuteAfter` target that is the script itself, or that isn't a `MonoBehaviour`, logging an error and dropping the script's other rules, depending on the order of the targets. Such a target is now ignored with a warning, and the other rules still apply. The attributes no longer throw for a target that isn't a `MonoBehaviour`.
+* Fixed `ThrowIfNullOrEmpty`, `ThrowIfNullOrWhitespace`, `ListExtensions.Swap` and `EnumProcessor` putting the message where the parameter name belongs, or the reverse, in the `ArgumentException` they throw. The parameter name is now in `ParamName`, and `Swap` and `EnumProcessor.Format` also report the invalid value.
+* Fixed the _Exceptions_ logging level being reset to _Information_ after every recompile. A build target's logging levels are now marked as set up with the `IMPOSSIBLE_ODDS_LOGGING_CONFIGURED` define symbol, and the default levels are only added to build targets that don't have it yet.
 
 #### Removed
 
@@ -53,7 +60,7 @@ Changelog:
 * Added the Injection Recorder editor window (Window > Impossible Odds > Injection Recorder), to inspect injections live. It keeps recording across domain reloads and works alongside a tracer you've set yourself.
 * Dependency containers record where each binding was registered (file and line). The `Register` methods fill this in automatically.
 * Added a `Name` and `TryGetBindingOrigin` to dependency containers. The predefined scopes name their containers.
-* Added the `GetInstance<T>` extension function on dependency containers.
+* Added a project setting to disable the automatic initialization of the global dependency scope (`IMPOSSIBLE_ODDS_DEPENDENCY_INJECTION_DISABLE_GLOBAL_SCOPE_INITIALIZATION`). Create it yourself with `GlobalDependencyScope.Initialize()`; it is also created when `GlobalScope` is accessed for the first time. `GlobalDependencyScope.Exists` tells whether it has been created already.
 
 #### Updated
 
@@ -68,8 +75,11 @@ Changelog:
 #### Fixed
 
 * Fixed `AddComponentAndInject<T>` throwing when no injection id was provided.
+* Fixed an `[Inject]` property not being injected when a derived type overrides it with only a getter. It's now injected through the setter of the property it overrides.
+* Fixed the injection id extension methods accepting an id of only whitespace, which the injector then refused, after `AddComponentAndInject<T>` had already added the component. Such an id is now refused up front, and the scene and hierarchy scopes treat it as no id.
 * Fixed constructor injection considering constructors of base types.
 * Fixed an endless loop when injecting objects.
+* Fixed the global dependency scope of a previous Play Mode session staying alive, and injecting loaded scenes, when domain reloading is disabled.
 
 ### Runnables
 
@@ -88,6 +98,7 @@ Changelog:
 * Fixed an exception in a single runnable stopping the other runnables from being updated.
 * Fixed a `SceneRunner` created for a non-active scene registering under the active scene.
 * Fixed a destroyed `SceneRunner` removing the registration of another runner, and throwing too early while its scene unloads.
+* Fixed a second `SceneRunner` in a scene throwing a `RunnablesException` and staying alive, unused. Like a second `GlobalRunner`, it logs a warning and removes itself.
 
 #### Removed
 
@@ -124,23 +135,67 @@ Changelog:
 * Added the `Format` property to the `EnumProcessor`, and the `PreferStringSerialization` property to the `DateTimeProcessor`.
 * Added `SerializationUtilities.ClearCaches` and the `CachesCleared` event, for assemblies loaded at runtime.
 * Added `ParallelProcessingExtensions`, for custom data processors that wish to process in parallel.
+* Added the `ISerializationConfigurationProvider` interface, for definitions to expose their lookup and sequence configurations. The JSON, HTTP body and Photon WebRPC body definitions implement it.
+* Added the `IPAddressProcessor` and `IPEndPointProcessor`, to (de)serialize `IPAddress` and `IPEndPoint` values as strings. They are part of the JSON, XML, HTTP and Photon WebRPC definitions.
+* Added the `AnonymousTypeObjectProcessor`, to serialize instances of anonymous types, e.g. `new { id = 5 }`, as a dictionary-like data structure. It is part of the JSON, HTTP body and Photon WebRPC body definitions. The resulting data can be deserialized into a dictionary or a type with matching members, but not into the anonymous type itself.
+* Added `SerializationUtilities.IsAnonymousType`.
+* Added null value handling: the `NullValueHandling` enum, the `INullValueHandlingFeature` and `NullValueHandlingFeature`, and the `INullValueHandlingParameter` interface for member attributes. Members with a `null` value are written (`Include`, the default) or left out (`Ignore`), per definition or per member. Required members, list entries and dictionary values are always written.
+* Added the `TimeSpanProcessor`, to (de)serialize `TimeSpan` values as a string in the constant format (`"c"`), e.g. `"1.02:03:04.5000000"`, or as a number of ticks. Like the `DateTimeProcessor`, it has the `Format` and `PreferStringSerialization` properties. It is part of all serialization definitions.
 
 #### Updated
 
+* **Breaking**: an exception thrown by one of your own methods while (de)serializing, i.e. a serialization callback or the getter or setter of a serialized property, is now reported as a `SerializationException` with that exception as its `InnerException`, rather than as a `TargetInvocationException` (or a `JsonException` when writing JSON). An `OperationCanceledException` or `SerializationException` it throws is passed on as is. Together with the JSON and XML changes, only a `SerializationException` and the format's own exception can come out of (de)serializing with the JSON or XML processor.
 * **Breaking**: serialization definitions were reworked. The `IndexDefinition`, `LookupDefinition` and `IndexAndLookupDefinition` base classes and the `*Support` interfaces were replaced by configuration and feature objects set on the data processors (`ILookupSerializationConfiguration`, `ISequenceSerializationConfiguration`, `ICallbackFeature`, `IEnumAliasFeature`, `IRequiredValueFeature`, the type resolution features and `IParallelProcessingFeature`).
 * **Breaking**: data processors only implement `TrySerialize`/`TryDeserialize`, which receive a `SerializationContext`, and no longer take a definition in their constructor. Processor options are now properties.
 * **Breaking**: `Serializer.Serialize` and `Serializer.Deserialize` take a `SerializationContext` instead of a definition.
 * **Breaking**: renamed `IIndexParameter` to `ISequenceParameter`, `IIndexTypeObject` to `ISequenceTypeObject`, `ITypeResolveParameter` to `ITypeResolutionParameter`, `ILookupTypeResolveParameter` to `ILookupTypeResolutionParameter`, `SerializationUtilities.InsertInSequence` to `InsertInList`, `SequenceCollectionTypeInfo` to `ListCollectionTypeInfo` and `LookupCollectionTypeInfo` to `DictionaryCollectionTypeInfo`.
 * **Breaking**: renamed the `PrimitiveProcessingMethod` values to `Sequence` and `Lookup`.
+* **Breaking**: a `null` value can't be deserialized into a type that can't hold it, e.g. an `int`, and throws a `SerializationException` instead of becoming the default value. This applies to members, list entries, dictionary values and the components of Unity types (e.g. `{"x":null}` for a `Vector3`) in all formats. The `NullValueProcessor` throws for such types.
+* **Breaking**: a required member with `NullCheck` enabled throws when it's serialized with a `null` value, rather than writing data that fails its own check when read.
+* A member missing from the data no longer logs a warning. Mark members as required to have their presence checked.
 * The `PrimitiveTypeProcessor` only performs conversions without loss of data, and throws otherwise, e.g. when deserializing a fractional number into an integer member.
 * `DateTime` values are serialized in the ISO 8601 round-trip format. The previous format can still be read.
+* When the `Format` of the `DateTimeProcessor` is set, values that don't match it are still read in any format the format provider accepts, instead of throwing. The round-trip formats (`"o"` and `"O"`) keep the kind of the value, and also accept values without fractional seconds.
 * `Version` values are serialized with all of their components.
 * `SerializationUtilities.PostProcessValue` takes an optional format provider, and throws a `SerializationException` when a value can't be converted.
 * Parallel processing keeps the order of the elements, only kicks in for 64 elements or more, and no longer nests. It remains disabled by default.
 * The reflection caching was rewritten, and fewer allocations are made while (de)serializing.
+* Deserializing onto an existing list or dictionary replaces its contents, rather than merging the data with them. Previously, a list kept the entries past the end of the data, e.g. `[1, 2, 3]` with `[9]` became `[9, 2, 3]`, and a dictionary kept the keys not in the data. An array keeps its size and has its remaining entries reset to their default value. A read-only target, or an array too short for the data, throws a `SerializationException` before anything is changed. This applies to JSON and XML alike.
+
+#### Fixed
+
+* The `StringProcessor` refused a `Guid`, `TimeSpan`, `DateTimeOffset` or other `IFormattable` value for a `string` target, e.g. in a dictionary built in code, while it accepted numbers and `SerializationUtilities.PostProcessValue` converted them. Such values are now converted to their text with the invariant culture.
+* A processor that failed with an exception other than one of this toolkit, e.g. a processor of your own throwing an `InvalidOperationException`, let that exception out as is when deserializing JSON and XML and serializing XML, and wrapped it in a `JsonException` when serializing JSON. The `Serializer` now reports it as a `SerializationException`, with the original exception as its `InnerException`, so that only exceptions of this toolkit come out of the JSON and XML processors. Exceptions of this toolkit, and cancellations, pass through as is.
+* A `double` too large for a `float`, e.g. a JSON number of `1e40` for a `float` member, became infinity without an error, as .NET's conversion doesn't check for overflow. Such data could be loaded, but not saved again, as JSON can't represent infinity. It now throws a `SerializationException`, like a value too large for any other numeric type. A value that is infinite already stays infinite, and a value too small for a `float` still becomes zero.
+* A `char` value was read as its character code when deserializing to an enum, e.g. `'A'` became the undefined value 65, and `SerializationUtilities.IsNumericIntegralType` reported `char` as a numeric type. A `char` isn't a number, so it's now refused with a `SerializationException`, and `IsNumericIntegralType(typeof(char))` returns false.
+* Fixed the processors for Unity types (`Vector3`, `Quaternion`, `Color`, etc.) throwing when a sequence configuration creates fixed-size arrays. They now fill the sequence by index.
+* Fixed `DecimalProcessor` reading decimal strings in the current culture, which misread or rejected them on systems with a comma as decimal separator (e.g. `1.5` became `15`). They are now read with the invariant culture, which they are written with.
+* Fixed `DateTimeProcessor` writing values with a custom `Format` in the current culture, while reading them in the invariant culture, which mixed up days and months on some systems.
+* Fixed `JsonTypeIndex` attributes with an `IndexOverride` past the last member throwing an `ArgumentOutOfRangeException`. The sequence now has room for every type marker.
+* Fixed an object without members being serialized to a sequence with a single `null` value when the sequence configuration creates fixed-size arrays.
+* Fixed the lookup processors for Unity types throwing when the lookup configuration creates a dictionary with typed values, e.g. strings. The components are now converted, like in the sequence processors.
+* Fixed the processors for Unity types reading components from strings in the current culture. They now use the invariant culture.
+* Fixed a failure during parallel processing being thrown as an `AggregateException`, which `catch (SerializationException)` handlers missed and which hid the reason in JSON error messages. The original exception is now rethrown, the one of the first failing item, the same as when processing sequentially. The remaining items after a failure are no longer processed.
+* Fixed `SerializationUtilities.PostProcessValue` converting a list or dictionary to a string by writing its type name, e.g. ``System.Collections.Generic.Dictionary`2[System.String,System.String]``. It now throws a `SerializationException`.
+* Fixed the processors for Unity types throwing a raw `FormatException` or `OverflowException` when a component isn't a number or doesn't fit, e.g. `300` for a `Color32` channel. They now throw a `SerializationException`.
+* Fixed the processors for `Vector2Int`, `Vector3Int` and `Color32` rounding components with a fraction, e.g. `1.7` read as `2`, while a plain `int` or `byte` member refuses them. Components are now read like members of their type, so a fraction throws a `SerializationException`.
+* Fixed the `PrimitiveTypeProcessor` throwing a raw `FormatException`, `OverflowException` or `InvalidCastException` for a value that isn't a valid number or doesn't fit, e.g. `"abc"` or `300` for a `byte`. It now throws a `SerializationException`.
+* Fixed members and values typed as a list or dictionary interface (`IList<T>`, `ICollection<T>`, `IEnumerable<T>`, `IReadOnlyList<T>`, `IReadOnlyCollection<T>`, `IDictionary<TKey, TValue>`, `IReadOnlyDictionary<TKey, TValue>`) being written but not read back. They are now created as a `List<T>` or `Dictionary<TKey, TValue>`, in JSON and XML alike.
+* Fixed the `SequenceTypeResolutionFeature` accepting a negative index, which only failed later with an unclear error while (de)serializing. Its constructor now throws an `ArgumentOutOfRangeException`.
+* Fixed `DateTime` values written as a number losing their kind: they were read back as `Unspecified`, so converting them gave a different moment in time. They're now written in their binary form (`DateTime.ToBinary`), which keeps the kind. For values of an unspecified kind that number equals their ticks, and existing tick values are read as before.
+* Fixed the `DateTimeProcessor` and `TimeSpanProcessor` reading booleans, characters and numbers with a fraction as ticks, e.g. `true` as 1 tick and `1.5` as 2 ticks. Only whole numbers are read now.
+* Fixed the `IPAddressProcessor` and `IPEndPointProcessor` accepting shorthand IPv4 forms, e.g. `"1.2"` read as `1.0.0.2`, hexadecimal parts, and leading zeros read as octal, e.g. `"010.0.0.1"` read as `8.0.0.1`. IPv4 addresses are now only read in their full form. The `IPAddressProcessor` now ignores surrounding whitespace, like the `IPEndPointProcessor`.
+* Fixed the `Format` property of the `GuidProcessor` rejecting an empty string and the lower case formats, which .NET accepts. Invalid formats now throw an `ArgumentOutOfRangeException` with the value and a proper message, and a value that can't be parsed is named in the `SerializationException`.
+* Fixed an empty string being read as the first enum value without an alias. It now throws a `SerializationException`.
+* Fixed numbers that don't fit in an enum's underlying type being cut off, e.g. `300` read as `44` for an enum based on `byte`. They now throw a `SerializationException`, like for other integral types.
+* Fixed combinations of values, e.g. `"Red, Green"`, being accepted for enums that aren't marked with the `Flags` attribute. They now throw a `SerializationException`.
+* Fixed a callback parameter of type `object` receiving the processor rather than the data. It now receives the data structure the object is processed to or from, e.g. the `IDictionary` in JSON or the `XElement` in XML. Parameters of type `IProcessor` are unaffected.
+* Fixed type information at the default index (`JsonTypeIndex`, `HttpTypeIndex`, `WebRpcTypeIndex`) or default key silently sharing its place with a member, which made the member's value decide the type, or the type information overwrite a `null` member. This now throws a `SerializationException` naming the member. Pointing an `IndexOverride` or `KeyOverride` at a member is still allowed, as that member holds the type information.
+* Fixed list and dictionary types without a parameterless constructor, e.g. `ReadOnlyCollection<T>`, failing with a `MissingMethodException`. They are no longer accepted by the sequence and lookup processors, and the `SerializationException` that follows names the cause.
 
 #### Removed
 
+* Removed the `FormatProvider` property from `ISerializationDefinition` and the built-in definitions (JSON, XML, HTTP and WebRPC). It was only followed by part of the processors, and a culture other than the invariant one produced data that other readers misread without an error. All conversions now use the invariant culture.
 * Removed `ProcessorExtensions` (`ThrowIfCantSerialize` and `ThrowIfCantDeserialize`).
 * Removed the `ISerializableField`, `ISerializableProperty` and `ISerializableMethod` interfaces.
 
@@ -152,57 +207,89 @@ Changelog:
 * Added `JsonOptions.MaxDepth` to limit the nesting depth when reading and writing JSON.
 * Added an optional `CancellationToken` to all asynchronous (de)serialization methods.
 * Nullable members, and the `sbyte`, `ushort`, `uint`, `ulong` and `float` types, are now written as JSON values directly.
+* Added support for `TimeSpan`, `IPAddress` and `IPEndPoint` values, and for serializing instances of anonymous types as JSON objects.
+* Added the `NullValueHandling` property to the `JsonSerializationDefinition` and the `JsonField` attribute, to leave out members with a `null` value.
 
 #### Updated
 
+* **Breaking**: when one of your objects can't be serialized, e.g. a required member with `NullCheck` is `null` or a type has no processor, the `SerializationException` is thrown as is, rather than wrapped in a `JsonException`. This matches deserialization: a `SerializationException` means the data doesn't fit your objects, a `JsonException` that the JSON text itself is invalid or can't represent a value.
 * **Breaking**: untyped JSON arrays are now deserialized to `List<object>` instead of `ArrayList`. Untyped numbers become an `int`, `long`, `ulong` or `double`.
 * **Breaking**: the JSON reader is now strict RFC 8259: comments, trailing commas, empty input, trailing content, unescaped control characters, invalid escapes, malformed numbers and duplicate keys throw a `JsonException`.
 * **Breaking**: renamed the `TypeResolveKey` property of the `JsonSerializationDefinition` to `TypeResolutionKey`. Changing it while data is being (de)serialized with the same definition can have unexpected results.
 * Serializing `NaN` or infinity throws a `JsonException` instead of writing invalid JSON.
 * Numbers are written and read culture-invariant, and floating point values are written with the fewest digits that still round-trip.
+* Reading an integer no longer allocates a string for its text.
 * A `JsonException` keeps the original exception as inner exception.
-* Deserializing into an object skips the JSON members it doesn't consume.
+* Deserializing into an object skips the JSON members it doesn't consume. With a custom serialization definition, this requires the definition to implement `ISerializationConfigurationProvider`; otherwise all data is read.
+* JSON objects and arrays are read using the lookup and sequence configurations of the serialization definition, when it provides them.
 
 ### XML
 
 #### Added
 
-* Null members, list entries and dictionary values are written with `xsi:nil="true"` and read back as null.
+* `XmlPrimitiveTypeProcessor`: the primitive type processor of the XML serialization definitions, which also reads infinity as `INF` and `-INF`.
+* Null members, list entries and dictionary values are written with `xsi:nil="true"` and read back as null. This includes `XmlListElement` and `XmlCData` members.
 * Any non-empty dictionary key is now supported. Keys that aren't valid XML names are encoded with `XmlConvert.EncodeLocalName`.
 * Added an optional `CancellationToken` to all asynchronous (de)serialization methods.
+* Added the `XmlList` attribute, to (de)serialize your own list types. Their entries are named after its `EntryName`, and their members marked with `XmlAttribute` are written as attributes of the list element. Handled by the new `XmlCustomSequenceProcessor`.
+* Added `NestedEntryNames` to the `XmlListElement` attribute, to name the entries of nested lists, e.g. `List<List<int>>`, on each level of nesting, and a constructor that takes the element name and entry names. A level without a name keeps the names its entries are written with, and accepts any name when reading.
+* Added support for `TimeSpan`, `IPAddress` and `IPEndPoint` values.
+* Added the `NullValueHandling` property to the `XmlSerializationDefinition` and the `XmlElement`, `XmlListElement` and `XmlCData` attributes, to leave out members with a `null` value instead of writing a nil element.
 
 #### Updated
 
+* **Breaking**: the root element's name is now checked when deserializing. It must be the name serializing gives it, i.e. the `RootName` of the `XmlObject` attribute or the type's name, or that of a sub-type when the data holds type information for one. A different name throws a `SerializationException`, where before any root element was read into the target type. Data written before renaming a root type or changing its `RootName` no longer loads, unless the `RootName` is set to the old name.
+* **Breaking**: text that isn't valid XML, an invalid XML name and a character that XML can't hold now throw the `XmlException` of this toolkit, rather than the `XmlException` of `System.Xml` or an `ArgumentException`. The original exception is kept as its `InnerException`.
+* **Breaking**: missing required values, `null` values for required members with `NullCheck` or for types that can't hold `null` (including `xsi:nil` on a Unity type component), and an object to serialize without the `XmlObject` attribute now throw a `SerializationException` instead of an `XmlException`, as in the other formats. An `XmlException` is kept for invalid XML and for what XML can't represent, e.g. a `null` value for a required attribute.
+* **Breaking**: renamed `XmlSerializationDefinition.XmlSchemaURL` to `XmlSchemaUrl`.
 * **Breaking**: renamed the `XmlPrimitiveProcessingMethod` values to `Attributes` and `Elements`.
 * Type information is now inserted the same way as in JSON: sub-types without their own type marker are written with the marker of their closest ancestor.
 * Deserializing skips the elements and attributes the target type doesn't consume, including list entries not named after their `EntryName`.
-* Null `XmlAttribute` and `XmlListElement` members are left out of the XML.
+* Null `XmlAttribute` members are left out of the XML, as an attribute can't represent null. A required one throws instead.
 * Members missing in the XML are left untouched when deserializing into an object.
 
 #### Fixed
 
+* Valid CDATA whose data doesn't fit the member, e.g. a serialized `int[]` for a `string[]` member, threw an `XmlException`. It now throws a `SerializationException`, as the XML itself is fine. CDATA that isn't valid Base64 still throws an `XmlException`.
+* An infinite `float` or `double` was written as `INF` or `-INF`, the notation of XML Schema, but couldn't be read back, as only .NET's `Infinity` notation was understood. Both are now read.
+* Fixed Unity types (`Vector2Int`, `Color32`, etc.) throwing a raw `FormatException` or `OverflowException` when a component isn't a valid number for its type, e.g. a fraction for a `Vector2Int`. They now throw a `SerializationException`.
 * Fixed missing `XmlRequired` members not throwing.
 * Fixed XML dictionaries, Unity types and `Nullable<T>` values not round-tripping.
+* Fixed `XmlCDataProcessor` throwing a `FormatException` for CDATA content that isn't valid Base64. It now throws an `XmlException`.
 
 ### HTTP
 
 #### Added
 
-* Added the `HttpTypeIndex`, `HttpHeaderObject`, `HttpURLObject`, `HttpHeaderRequired` and `HttpURLRequired` attributes.
+* Added the `HttpTypeIndex`, `HttpHeaderObject`, `HttpUrlObject`, `HttpHeaderRequired` and `HttpUrlRequired` attributes.
 * Added serialization callbacks for header and URL parameter objects.
 * Added the `ResponseCode`, `Error` and `IsStopped` properties to `HttpMessageHandle`, which remain available after the web request is disposed. `HttpMessageHandle` now implements `IDisposable`.
+* Added the `ProcessingException` property to `HttpMessageHandle`, and the `HttpMessenger.JsonContentType` constant.
+* Added `DELETE` requests with the `IHttpDeleteRequest` interface. Their response body is kept.
+* Added `multipart/form-data` `POST` requests with the `IHttpMultiPartPostRequest` interface, e.g. to upload files.
+* Added support for `TimeSpan`, `IPAddress` and `IPEndPoint` values in request and response bodies, headers and URL parameters, for `decimal` values in headers and URL parameters, and for instances of anonymous types in request bodies.
+* Added the `NullValueHandling` property to the `HttpBodySerializationDefinition` and the `HttpBodyField` attribute, to leave out body members with a `null` value.
 
 #### Updated
 
+* **Breaking**: renamed the `HttpURLField` attribute to `HttpUrlField` and `HttpURLSerializationDefinition` to `HttpUrlSerializationDefinition`, following the `Url` casing used elsewhere, e.g. `UrlUtilities`. The other URL types added in this version follow it as well, e.g. `HttpUrlObject` and `OnHttpUrlSerializing`.
 * **Breaking**: renamed the `TypeResolveKey` property of the `HttpBodySerializationDefinition` to `TypeResolutionKey`.
 * **Breaking**: the HTTP messenger owns the `UnityWebRequest` of a request and disposes it after notifying callbacks and events. The `WebRequest` property of a handle is null afterwards; use `IsError`, `ResponseCode` and `Error` instead.
-* Exceptions thrown by `IHttpCustomResponse.ProcessResponse` are logged instead of propagated.
+* **Breaking**: `POST` bodies are sent as-is, UTF-8 encoded with the `application/json` content type, instead of URL-encoded as `application/x-www-form-urlencoded` form data.
+* A response that can't be processed, e.g. invalid JSON or an exception thrown by `IHttpCustomResponse.ProcessResponse`, is logged and fails the request, with `IsError` and `ProcessingException` set on its handle.
+* Headers and URL parameters with a `null` value are left out.
+* `UrlUtilities.ExtractUrlQueryParameters` unescapes the keys and values, and ignores the fragment of the URL.
 
 #### Fixed
 
-* Fixed `HttpURLLookupConfiguration` using the header attributes instead of the URL attributes.
+* Fixed `HttpUrlLookupConfiguration` using the header attributes instead of the URL attributes.
 * Fixed a failed HTTP send leaving its handle pending.
 * Fixed a stopped or re-sent HTTP request notifying the wrong handle.
+* Fixed a response that couldn't be processed leaving its request without any notification, or making `SendRequest` throw when the request completed right away.
+* Fixed a `null` header value making `SendRequest` throw, and the web request not being disposed when generating the headers failed.
+* Fixed a URL parameter with a whitespace value throwing, and URL parameters being appended after the fragment of the URL.
+* Fixed a URL parameter with an empty value being left out, while an empty header value was sent. It's now written as `name=`, and only `null` values are left out, for both. This applies to WebRPC URL parameters as well.
+* Fixed `decimal` values throwing in request and response bodies. Fixed headers and URL parameters of an unsupported type, e.g. a `decimal`, `IPAddress` or `Vector3`, being written as ``System.Collections.Generic.Dictionary`2[System.String,System.String]``. `decimal`, `IPAddress` and `IPEndPoint` values are now supported, and other unsupported values throw a `SerializationException`.
 
 #### Removed
 
@@ -224,18 +311,38 @@ Changelog:
 * An exception thrown by a callback or event listener is logged, and no longer stops the others from being notified.
 * Response type attributes are inherited from base request classes.
 
+#### Fixed
+
+* Fixed a callback object that was removed while the callbacks of a message were being invoked, e.g. by another callback object, still being notified of that message.
+
 ### Photon - WebRPC
 
 #### Added
 
+* The `WebRpcField` attribute can be used without a key, in which case the member's name is used, and can be placed on properties as well as fields.
 * Added an opt-in `Timeout` to the `WebRpcMessenger`. Timed-out requests fail with a null response and have `IsTimedOut` set on their handle.
-* Added the `onWebRpcError` event, raised when Photon reports a WebRPC error that can't be tied to a request.
-* Added the `WebRpcTypeIndex`, `WebRpcURLObject` and `WebRpcURLRequired` attributes, and URL parameter serialization callbacks.
+* Added the `onWebRpcError` event, raised when Photon reports a WebRPC error that can't be tied to a request, i.e. any non-zero return code.
+* Added the `ResultCode` and `ProcessingException` properties to `WebRpcMessageHandle`.
+* Added the `WebRpcTypeIndex`, `WebRpcUrlObject` and `WebRpcUrlRequired` attributes, and URL parameter serialization callbacks.
+* Added support for `TimeSpan` values in request and response bodies and URL parameters, and for `decimal`, `IPAddress` and `IPEndPoint` values in URL parameters.
+* Added the `NullValueHandling` property to the `WebRpcBodySerializationDefinition` and the `WebRpcField` attribute, to leave out body members with a `null` value.
 
 #### Updated
 
+* **Breaking**: the key of the `WebRpcField` attribute is a `string`, like that of `JsonField`. A key of another type was written as a string anyway, but couldn't be read back from a response, since the web service returns its data with string keys.
 * **Breaking**: renamed the `TypeResolveKey` property of the `WebRpcBodySerializationDefinition` to `TypeResolutionKey`.
+* **Breaking**: `WebRpcMessageHandle.SetResponse` is no longer public.
 * The WebRPC assembly now depends on the Runnables assembly, used for timing out requests.
+* `Dispose` stops the requests that are still pending.
+* Sending a request while only connected to the Name Server throws a `WebRpcException`, since it doesn't accept WebRPC calls.
+* Request identifiers are generated without using `UnityEngine.Random`, so sending requests no longer changes the game's random sequence.
+
+#### Fixed
+
+* Fixed Unity types (`Vector3`, `Quaternion`, `Color`, etc.) failing to serialize in WebRPC bodies when they are set to be written as arrays.
+* Fixed sending a request that is still pending throwing a `WebRpcException` while Photon isn't connected. It returns the pending handle, as it does while connected, since nothing is sent.
+* Fixed a response that couldn't be processed leaving its request pending forever, and its exception escaping into Photon's callback handling, which skipped the other callback targets.
+* Fixed URL parameters of an unsupported type, e.g. a `decimal`, `IPAddress` or `Vector3`, being written as ``System.Collections.Generic.Dictionary`2[System.String,System.String]``. `decimal`, `IPAddress` and `IPEndPoint` values are now supported, and other unsupported values throw a `SerializationException`.
 
 ### Addressables
 
@@ -249,6 +356,7 @@ Changelog:
 #### Updated
 
 * **Breaking**: `ComponentReference<T>` moved into the `ImpossibleOdds.Addressables` namespace.
+* **Breaking**: removed the undocumented `IsReleased` property of `GenericLoadingHandle<T>`.
 * Handles created from an asset reference load through the reference's runtime key, which includes its sub-object. The same reference can be used to create several handles.
 * Any loading handle can be disposed while it's still loading. Its operations are released once they complete, and no completion events are invoked anymore.
 * A disposed handle is done and not successful, and its result is cleared. Its `Task` is cancelled when it's disposed before loading has finished.
@@ -256,7 +364,6 @@ Changelog:
 * The multi-asset handles accept any `IEnumerable<string>` of keys, and take an optional merge mode.
 * A multi-asset handle no longer logs its own error when the resource locations fail to load. Addressables reports the failure.
 * Handles that wrap an existing operation take over ownership of it, and release it when disposed of.
-* **Breaking**: removed the undocumented `IsReleased` property of `GenericLoadingHandle<T>`.
 
 #### Fixed
 

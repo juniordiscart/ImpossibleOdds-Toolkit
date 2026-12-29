@@ -119,18 +119,13 @@ namespace Tests
 		}
 
 		[Test]
-		public void UnmarkedSubTypeWritesClosestAncestorMarker()
+		public void UnmarkedSubTypeIsWrittenAndReadAsItsClosestMarkedAncestor()
 		{
 			XElement item = SerializeItem(new XtDirectorsCut());
 			Assert.AreEqual("movie", (string)item.Attribute(XsiType));
-		}
 
-		[Test]
-		public void UnmarkedSubTypeResolvesToClosestAncestor()
-		{
 			XtHolder result = RoundTrip(new XtHolder { Item = new XtDirectorsCut { Title = "cut" } });
-
-			Assert.IsInstanceOf<XtMovie>(result.Item);
+			Assert.AreEqual(typeof(XtMovie), result.Item.GetType());
 			Assert.AreEqual("cut", result.Item.Title);
 		}
 
@@ -178,6 +173,9 @@ namespace Tests
 		[Test]
 		public void TypeDeclaredOnSubTypeItselfRoundTrips()
 		{
+			XElement serialized = Serializer.Serialize<XElement>(new XtHolder { Vehicle = new XtCar() }, new SerializationContext(new XmlSerializationDefinition()));
+			Assert.AreEqual("car", (string)serialized.Element("Vehicle").Attribute(XsiType));
+
 			XtHolder result = RoundTrip(new XtHolder { Vehicle = new XtCar() });
 			Assert.IsInstanceOf<XtCar>(result.Vehicle);
 		}

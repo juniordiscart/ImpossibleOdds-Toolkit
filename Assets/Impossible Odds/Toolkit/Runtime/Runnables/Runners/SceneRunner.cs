@@ -110,6 +110,14 @@ namespace ImpossibleOdds.Runnables
 
 		private void Awake()
 		{
+			// A scene keeps the runner it has already. Only remove the component: its game object may hold other components.
+			if (SceneRunners.TryGetValue(gameObject.scene, out SceneRunner sceneRunner) && !ReferenceEquals(sceneRunner, this))
+			{
+				Log.Warning(this, $"A {nameof(SceneRunner)} already exists for scene {gameObject.scene.name} on {sceneRunner.gameObject.name}. The one on {gameObject.name} is removed.");
+				Destroy(this);
+				return;
+			}
+
 			RegisterRunner(gameObject.scene, this);
 		}
 

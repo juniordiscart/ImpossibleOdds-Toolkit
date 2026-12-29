@@ -86,7 +86,7 @@ namespace Tests
 		{
 			if (!TryReadText(name, out string text))
 			{
-				return;
+				Assert.Pass("The file isn't valid UTF-8, so it can't be passed to the JSON processor as text.");
 			}
 
 			Assert.Throws<JsonException>(() => JsonProcessor.Deserialize(text));
@@ -97,9 +97,10 @@ namespace Tests
 		{
 			if (!TryReadText(name, out string text))
 			{
-				return;
+				Assert.Pass("The file isn't valid UTF-8, so it can't be passed to the JSON processor as text.");
 			}
 
+			// Both reading and rejecting are allowed, but nothing other than a JsonException may come out, e.g. a raw .NET exception.
 			try
 			{
 				JsonProcessor.Deserialize(text);

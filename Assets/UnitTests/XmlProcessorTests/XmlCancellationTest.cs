@@ -77,6 +77,8 @@ namespace Tests
 
 		private static void AssertCancelled(Task task)
 		{
+			// Catch rather than Throws: awaiting a cancelled task throws either the original OperationCanceledException or a TaskCanceledException,
+			// a sub-type of it, depending on how the task was cancelled. The contract only promises an OperationCanceledException.
 			Assert.Catch<OperationCanceledException>(() => task.GetAwaiter().GetResult());
 			Assert.IsTrue(task.IsCanceled, $"The task should be cancelled, but its status is {task.Status}.");
 		}

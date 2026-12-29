@@ -104,9 +104,21 @@ This toolkit has a custom entry in your project settings panel. The settings app
 * Json serialization settings: define the default behaviour of the JSON serializer for certain Unity data types such as `Color`, `Vector3`, `Quaternion`, etc.
 * Xml serialization settings: define the default behavior of the XML serializer for certain Unity data types such as `Color`, `Vector3`, `Quaternion`, etc.
 
+Below these settings, the AI Coding Assistants section installs the toolkit's [agent skill](#ai-coding-assistants) in your project. It applies to the whole project rather than the selected build target, and takes effect immediately, without pressing Apply.
+
 ![Editor Settings][EditorSettings]
 
 Most settings are saved using preprocessor directives in the ProjectSettings.asset file.
+
+## AI Coding Assistants
+
+This toolkit ships with an agent skill: instructions that teach AI coding assistants how to use the toolkit correctly, so they don't fall back on guesses or on code written for older versions. It follows the open [Agent Skills][AgentSkills] format, and currently covers dependency injection, Runnables, state machines, Weblink, HTTP, Photon WebRPC, Addressables, JSON, XML, the serialization framework and the core utilities.
+
+To install it, go to _Edit > Project Settings > Impossible Odds_, and press _Install Agent Skill_ in the _AI Coding Assistants_ section. It's copied to the `.agents/skills` folder of your project, which is read by Codex, Gemini CLI, Cursor, GitHub Copilot and other agents. Claude Code only reads `.claude/skills`, so check _Also install for Claude Code_ if you use it.
+
+To install it by hand, for example for an agent that reads a different folder, copy the `AgentSkill~/impossible-odds-toolkit` folder from the toolkit's package folder into your agent's skills folder. The `~` at the end of `AgentSkill~` hides it from Unity, so look for it in your file browser rather than in the Project window.
+
+**Note**: the skill matches the toolkit version it came with. Install it again after updating the toolkit.
 
 ## Advanced
 
@@ -155,4 +167,5 @@ View the [update history][Changelog] of this package.
 [Addressables]: ./Docs/Addressables.md
 [Serialization]: ./Docs/Serialization.md
 [Contact]: https://www.impossible-odds.net/support-request/
+[AgentSkills]: https://agentskills.io
 [Logo]: ./Docs/Images/ImpossibleOddsLogo.png

@@ -22,7 +22,7 @@ namespace ImpossibleOdds.DependencyInjection
 
 		public override void Inject()
 		{
-			if (string.IsNullOrEmpty(injectionId))
+			if (string.IsNullOrWhiteSpace(injectionId))
 			{
 				Log.Info(this.gameObject, $"Injecting scene '{gameObject.scene.name}' with the scene dependency scope.");
 				gameObject.scene.GetRootGameObjects().Inject(DependencyContainer, true);

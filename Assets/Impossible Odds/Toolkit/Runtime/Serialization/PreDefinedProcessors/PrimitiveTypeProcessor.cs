@@ -74,7 +74,7 @@ namespace ImpossibleOdds.Serialization.Processors
 				{
 					if (definition.SupportedTypes.Contains(targetType))
 					{
-						return Convert.ChangeType(objectToSerialize, targetType, definition.FormatProvider);
+						return Convert.ChangeType(objectToSerialize, targetType, CultureInfo.InvariantCulture);
 					}
 				}
 			}
@@ -82,7 +82,7 @@ namespace ImpossibleOdds.Serialization.Processors
 			// A string holds every value, as long as floating-point values are written with all of their digits.
 			if (definition.SupportedTypes.Contains(typeof(string)))
 			{
-				return ToRoundTripString(objectToSerialize, definition.FormatProvider);
+				return ToRoundTripString(objectToSerialize, CultureInfo.InvariantCulture);
 			}
 
 			throw new SerializationException($"Cannot convert the primitive data type {sourceType.Name} to a data type that is supported by the serialization definition of type {definition.GetType().Name} without losing part of its values. None of the supported types holds all of its values, and strings aren't supported either.");
@@ -106,17 +106,11 @@ namespace ImpossibleOdds.Serialization.Processors
 		/// </summary>
 		protected virtual object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
 		{
-			// Converting a number with a fraction to an integer type would round it, and lose the fraction silently.
-			if (IsIntegerType(targetType) && HasFraction(dataToDeserialize))
-			{
-				throw new SerializationException($"The value {dataToDeserialize} has a fraction, so it can't be stored in a value of type {targetType.Name} without losing it.");
-			}
-
 			// For booleans, we do an additional test.
 			return
 				typeof(bool) == targetType ?
-					ConvertToBoolean(dataToDeserialize, context.Definition.FormatProvider) :
-					Convert.ChangeType(dataToDeserialize, targetType, context.Definition.FormatProvider);
+					ConvertToBoolean(dataToDeserialize) :
+					SerializationUtilities.ConvertToPrimitive(dataToDeserialize, targetType);
 		}
 
 		/// <summary>
@@ -166,36 +160,14 @@ namespace ImpossibleOdds.Serialization.Processors
 			}
 		}
 
-		private static bool IsIntegerType(Type type)
+		private static object ConvertToBoolean(object objToParse)
 		{
-			return
-				(type == typeof(sbyte)) || (type == typeof(byte)) || (type == typeof(short)) || (type == typeof(ushort)) ||
-				(type == typeof(int)) || (type == typeof(uint)) || (type == typeof(long)) || (type == typeof(ulong));
-		}
-
-		private static bool HasFraction(object value)
-		{
-			return value switch
+			return objToParse switch
 			{
-				double d => Math.Floor(d) != d,
-				float f => Math.Floor(f) != f,
-				_ => false
+				TrueStringAlternative => true,
+				FalseStringAlternative => false,
+				_ => SerializationUtilities.ConvertToPrimitive(objToParse, typeof(bool))
 			};
-		}
-
-		private static object ConvertToBoolean(object objToParse, IFormatProvider formatProvider)
-		{
-			if (objToParse is string strValue)
-			{
-				return strValue switch
-				{
-					TrueStringAlternative => true,
-					FalseStringAlternative => false,
-					_ => Convert.ChangeType(objToParse, typeof(bool), formatProvider)
-				};
-			}
-
-			return Convert.ChangeType(objToParse, typeof(bool), formatProvider);
 		}
 	}
 }

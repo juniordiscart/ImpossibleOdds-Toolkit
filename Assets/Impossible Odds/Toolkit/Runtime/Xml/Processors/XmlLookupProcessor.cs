@@ -18,14 +18,21 @@ namespace ImpossibleOdds.Xml.Processors
 		/// <inheritdoc />
 		public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
 		{
-			if (!CanSerialize(objectToSerialize, context.Definition))
+			try
 			{
-				result = null;
-				return false;
-			}
+				if (!CanSerialize(objectToSerialize, context.Definition))
+				{
+					result = null;
+					return false;
+				}
 
-			result = Serialize(objectToSerialize, context);
-			return true;
+				result = Serialize(objectToSerialize, context);
+				return true;
+			}
+			catch (System.Xml.XmlException e)
+			{
+				throw XmlUtilities.InvalidName(e);
+			}
 		}
 
 		/// <summary>
@@ -129,7 +136,9 @@ namespace ImpossibleOdds.Xml.Processors
 				return null;
 			}
 
-			IDictionary targetCollection = Activator.CreateInstance(targetType, true) as IDictionary;
+			// The accepted target type may be an interface, e.g. IDictionary<TKey, TValue>, for which another type is created.
+			SerializationUtilities.TryGetLookupInstanceType(targetType, out Type instanceType);
+			IDictionary targetCollection = (IDictionary)Activator.CreateInstance(instanceType, true);
 			DeserializeInto(targetCollection, dataToDeserialize, context);
 			return targetCollection;
 		}
@@ -161,6 +170,9 @@ namespace ImpossibleOdds.Xml.Processors
 			IDictionary targetValues = (IDictionary)deserializationTarget;
 			DictionaryCollectionTypeInfo collectionInfo = SerializationUtilities.GetCollectionTypeInfo(targetValues);
 
+			// The data replaces the contents of the target, rather than being merged with them.
+			SerializationUtilities.ClearForDeserialization(targetValues);
+
 			if (ParallelProcessingFeature.ShouldProcessInParallel(context, XmlUtilities.CountElements(sourceXml)))
 			{
 				DeserializeInParallel(sourceXml, targetValues, collectionInfo, context);
@@ -169,7 +181,7 @@ namespace ImpossibleOdds.Xml.Processors
 			{
 				foreach (XElement xmlEntry in sourceXml.Elements())
 				{
-					SerializationUtilities.InsertInLookup(targetValues, collectionInfo, DeserializeKey(xmlEntry, collectionInfo, context), DeserializeValue(xmlEntry, collectionInfo, context), context.Definition.FormatProvider);
+					SerializationUtilities.InsertInLookup(targetValues, collectionInfo, DeserializeKey(xmlEntry, collectionInfo, context), DeserializeValue(xmlEntry, collectionInfo, context));
 				}
 			}
 		}
@@ -191,7 +203,7 @@ namespace ImpossibleOdds.Xml.Processors
 
 			for (int index = 0; index < sourceElements.Length; index++)
 			{
-				SerializationUtilities.InsertInLookup(targetValues, collectionInfo, keys[index], values[index], context.Definition.FormatProvider);
+				SerializationUtilities.InsertInLookup(targetValues, collectionInfo, keys[index], values[index]);
 			}
 		}
 
@@ -224,8 +236,8 @@ namespace ImpossibleOdds.Xml.Processors
 			targetType.ThrowIfNull(nameof(targetType));
 			definition.ThrowIfNull(nameof(definition));
 
-			// Check if the target implements the general IDictionary interface, if not, we can just skip altogether.
-			return (definition is IXmlSerializationDefinition) && typeof(IDictionary).IsAssignableFrom(targetType) && (dataToDeserialize is null or XElement);
+			// Only accepted when a dictionary can be created for the target type, so that another processor may handle it otherwise.
+			return (definition is IXmlSerializationDefinition) && SerializationUtilities.TryGetLookupInstanceType(targetType, out _) && (dataToDeserialize is null or XElement);
 		}
 		
 		/// <summary>
@@ -235,7 +247,8 @@ namespace ImpossibleOdds.Xml.Processors
 		{
 			definition.ThrowIfNull(nameof(definition));
 
-			return (deserializationTarget != null) && CanDeserialize(deserializationTarget.GetType(), dataToDeserialize, definition);
+			// The target exists already, so whether one could be created for its type doesn't matter.
+			return (definition is IXmlSerializationDefinition) && (deserializationTarget is IDictionary) && (dataToDeserialize is null or XElement);
 		}
 	}
 }

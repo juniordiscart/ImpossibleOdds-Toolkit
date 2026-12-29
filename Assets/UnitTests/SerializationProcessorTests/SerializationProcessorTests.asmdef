@@ -6,7 +6,8 @@
         "UnityEditor.TestRunner",
         "ImpossibleOdds.Core",
         "ImpossibleOdds.Serialization",
-        "ImpossibleOdds.Json"
+        "ImpossibleOdds.Json",
+        "ImpossibleOdds.Xml"
     ],
     "includePlatforms": [
         "Editor"

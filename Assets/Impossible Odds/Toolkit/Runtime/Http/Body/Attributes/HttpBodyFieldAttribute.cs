@@ -4,11 +4,17 @@ using ImpossibleOdds.Serialization;
 namespace ImpossibleOdds.Http
 {
 	[AttributeUsage(AttributeTargets.Field)]
-	public sealed class HttpBodyFieldAttribute : Attribute, ILookupParameter<string>
+	public sealed class HttpBodyFieldAttribute : Attribute, ILookupParameter<string>, INullValueHandlingParameter
 	{
 		object ILookupParameter.Key => Key;
 
 		public string Key { get; }
+
+		/// <summary>
+		/// How a null value of this member is written. <see cref="NullValueHandling.Default"/> uses the handling of the serialization definition.
+		/// A member marked as required is always written.
+		/// </summary>
+		public NullValueHandling NullValueHandling { get; set; } = NullValueHandling.Default;
 
 		public HttpBodyFieldAttribute()
 		{ }

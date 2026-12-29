@@ -1,4 +1,3 @@
-using System.Collections;
 using ImpossibleOdds.Serialization;
 
 namespace ImpossibleOdds.Photon.WebRpc
@@ -9,7 +8,8 @@ namespace ImpossibleOdds.Photon.WebRpc
     public class WebRpcBodySequenceConfiguration : SequenceSerializationConfiguration<WebRpcArrayAttribute, WebRpcIndexAttribute>
     {
         public WebRpcBodySequenceConfiguration()
-            :base((i) => new ArrayList(i))
+            // Photon can send object arrays, but not lists.
+            : base((i) => new object[i])
         { }
     }
 

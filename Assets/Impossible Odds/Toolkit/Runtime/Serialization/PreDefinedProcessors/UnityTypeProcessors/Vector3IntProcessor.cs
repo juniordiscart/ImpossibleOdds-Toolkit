@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 
 namespace ImpossibleOdds.Serialization.Processors
@@ -15,17 +14,17 @@ namespace ImpossibleOdds.Serialization.Processors
 		protected override Vector3Int Deserialize(IList sequenceData)
 		{
 			return new Vector3Int(
-				Convert.ToInt32(sequenceData[0]),
-				Convert.ToInt32(sequenceData[1]),
-				Convert.ToInt32(sequenceData[2]));
+				SerializationUtilities.ConvertToPrimitive<int>(sequenceData[0]),
+				SerializationUtilities.ConvertToPrimitive<int>(sequenceData[1]),
+				SerializationUtilities.ConvertToPrimitive<int>(sequenceData[2]));
 		}
 
 		protected override IList Serialize(Vector3Int value, in SerializationContext context)
 		{
 			IList result = Configuration.CreateSequenceInstance(Size);
-			result.Add(Serializer.Serialize(value.x, context));
-			result.Add(Serializer.Serialize(value.y, context));
-			result.Add(Serializer.Serialize(value.z, context));
+			SetElement(result, 0, Serializer.Serialize(value.x, context), context);
+			SetElement(result, 1, Serializer.Serialize(value.y, context), context);
+			SetElement(result, 2, Serializer.Serialize(value.z, context), context);
 			return result;
 		}
 	}
@@ -43,17 +42,17 @@ namespace ImpossibleOdds.Serialization.Processors
 		protected override Vector3Int Deserialize(IDictionary lookupData)
 		{
 			return new Vector3Int(
-				Convert.ToInt32(lookupData[XYZ[0]]),
-				Convert.ToInt32(lookupData[XYZ[1]]),
-				Convert.ToInt32(lookupData[XYZ[2]]));
+				SerializationUtilities.ConvertToPrimitive<int>(lookupData[XYZ[0]]),
+				SerializationUtilities.ConvertToPrimitive<int>(lookupData[XYZ[1]]),
+				SerializationUtilities.ConvertToPrimitive<int>(lookupData[XYZ[2]]));
 		}
 
 		protected override IDictionary Serialize(Vector3Int value, in SerializationContext context)
 		{
 			IDictionary result = Configuration.CreateLookupInstance(3);
-			result.Add(Serializer.Serialize(XYZ[0], context), Serializer.Serialize(value.x, context));
-			result.Add(Serializer.Serialize(XYZ[1], context), Serializer.Serialize(value.y, context));
-			result.Add(Serializer.Serialize(XYZ[2], context), Serializer.Serialize(value.z, context));
+			SetEntry(result, Serializer.Serialize(XYZ[0], context), Serializer.Serialize(value.x, context), context);
+			SetEntry(result, Serializer.Serialize(XYZ[1], context), Serializer.Serialize(value.y, context), context);
+			SetEntry(result, Serializer.Serialize(XYZ[2], context), Serializer.Serialize(value.z, context), context);
 			return result;
 		}
 	}

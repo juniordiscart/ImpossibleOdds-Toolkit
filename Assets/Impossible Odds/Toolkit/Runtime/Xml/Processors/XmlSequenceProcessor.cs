@@ -15,14 +15,21 @@ namespace ImpossibleOdds.Xml.Processors
 		/// <inheritdoc />
 		public bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
 		{
-			if (!CanSerialize(objectToSerialize, context.Definition))
+			try
 			{
-				result = null;
-				return false;
-			}
+				if (!CanSerialize(objectToSerialize, context.Definition))
+				{
+					result = null;
+					return false;
+				}
 
-			result = Serialize(objectToSerialize, context);
-			return true;
+				result = Serialize(objectToSerialize, context);
+				return true;
+			}
+			catch (System.Xml.XmlException e)
+			{
+				throw XmlUtilities.InvalidName(e);
+			}
 		}
 
 		/// <summary>
@@ -38,8 +45,15 @@ namespace ImpossibleOdds.Xml.Processors
 
 			// Process each entry in the list to a xml element.
 			XElement listRoot = new XElement("ListElement"); // Create a default-named list-root element.
-			IList sourceValues = (IList)objectToSerialize;
+			SerializeEntriesInto((IList)objectToSerialize, listRoot, context);
+			return listRoot;
+		}
 
+		/// <summary>
+		/// Serialize each entry of the list as a child element of the list element.
+		/// </summary>
+		internal void SerializeEntriesInto(IList sourceValues, XElement listRoot, in SerializationContext context)
+		{
 			if (ParallelProcessingFeature.ShouldProcessInParallel(context, sourceValues.Count))
 			{
 				listRoot.Add(SerializeInParallel(sourceValues, context));
@@ -51,8 +65,6 @@ namespace ImpossibleOdds.Xml.Processors
 					listRoot.Add(SerializeEntry(sourceValues[index], context));
 				}
 			}
-
-			return listRoot;
 		}
 
 		/// <inheritdoc />
@@ -79,11 +91,13 @@ namespace ImpossibleOdds.Xml.Processors
 				return null;
 			}
 
-			// Arrays are treated differently.
+			// The accepted target type may be an interface, e.g. IList<T>, for which another type is created.
+			// Arrays are sized to the data.
+			SerializationUtilities.TryGetSequenceInstanceType(targetType, out Type instanceType);
 			IList targetCollection =
-				targetType.IsArray ?
-				Array.CreateInstance(targetType.GetElementType(), XmlUtilities.CountElements((XElement)dataToDeserialize)) :
-				Activator.CreateInstance(targetType, true) as IList;
+				instanceType.IsArray ?
+				Array.CreateInstance(instanceType.GetElementType(), XmlUtilities.CountElements((XElement)dataToDeserialize)) :
+				(IList)Activator.CreateInstance(instanceType, true);
 
 			DeserializeInto(targetCollection, dataToDeserialize, context);
 			return targetCollection;
@@ -115,8 +129,12 @@ namespace ImpossibleOdds.Xml.Processors
 			XElement sourceXml = (XElement)dataToDeserialize;
 			IList targetValues = (IList)deserializationTarget;
 			ListCollectionTypeInfo collectionInfo = SerializationUtilities.GetCollectionTypeInfo(targetValues);
+			int entryCount = XmlUtilities.CountElements(sourceXml);
 
-			if (ParallelProcessingFeature.ShouldProcessInParallel(context, XmlUtilities.CountElements(sourceXml)))
+			// The data replaces the contents of the target, rather than being merged with them.
+			SerializationUtilities.ClearForDeserialization(targetValues, entryCount);
+
+			if (ParallelProcessingFeature.ShouldProcessInParallel(context, entryCount))
 			{
 				DeserializeInParallel(sourceXml, targetValues, collectionInfo, context);
 			}
@@ -125,7 +143,7 @@ namespace ImpossibleOdds.Xml.Processors
 				int index = 0;
 				foreach (XElement sourceElement in sourceXml.Elements())
 				{
-					SerializationUtilities.InsertInList(targetValues, collectionInfo, index, DeserializeEntry(sourceElement, collectionInfo, context), context.Definition.FormatProvider);
+					SerializationUtilities.InsertInList(targetValues, collectionInfo, index, DeserializeEntry(sourceElement, collectionInfo, context));
 					++index;
 				}
 			}
@@ -154,7 +172,7 @@ namespace ImpossibleOdds.Xml.Processors
 
 			for (int index = 0; index < values.Length; index++)
 			{
-				SerializationUtilities.InsertInList(targetValues, collectionInfo, index, values[index], context.Definition.FormatProvider);
+				SerializationUtilities.InsertInList(targetValues, collectionInfo, index, values[index]);
 			}
 		}
 
@@ -196,7 +214,8 @@ namespace ImpossibleOdds.Xml.Processors
 			targetType.ThrowIfNull(nameof(targetType));
 			definition.ThrowIfNull(nameof(definition));
 
-			return (definition is IXmlSerializationDefinition) && typeof(IList).IsAssignableFrom(targetType) && (dataToDeserialize is null or XElement);
+			// Only accepted when a list can be created for the target type, so that another processor may handle it otherwise.
+			return (definition is IXmlSerializationDefinition) && SerializationUtilities.TryGetSequenceInstanceType(targetType, out _) && (dataToDeserialize is null or XElement);
 		}
 		
 		/// <summary>
@@ -206,7 +225,8 @@ namespace ImpossibleOdds.Xml.Processors
 		{
 			definition.ThrowIfNull(nameof(definition));
 
-			return (deserializationTarget != null) && CanDeserialize(deserializationTarget.GetType(), dataToDeserialize, definition);
+			// The target exists already, so whether one could be created for its type doesn't matter.
+			return (definition is IXmlSerializationDefinition) && (deserializationTarget is IList) && (dataToDeserialize is null or XElement);
 		}
 	}
 }

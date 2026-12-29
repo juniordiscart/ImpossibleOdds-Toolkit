@@ -10,12 +10,14 @@ namespace ImpossibleOdds.Serialization.Processors
     {
         /// <summary>
         /// Serialize DateTime structs as a string, rather than a long integer.
+        /// That integer is the binary form of the value (see DateTime.ToBinary), which keeps its kind.
         /// </summary>
         public bool PreferStringSerialization { get; set; } = true;
 
         /// <summary>
         /// The format used for DateTime string representation during serialization.
         /// When empty, the ISO 8601 round-trip format ("o") is used, which keeps the full precision and the kind of the value.
+        /// When deserializing, values are read in this format first. Values that don't match it are parsed in any format the invariant culture accepts.
         /// </summary>
         public string Format { get; set; } = string.Empty;
 
@@ -49,10 +51,11 @@ namespace ImpossibleOdds.Serialization.Processors
             if (PreferStringSerialization && context.Definition.SupportedTypes.Contains(typeof(string)))
             {
                 return
-                    string.IsNullOrWhiteSpace(Format) ? dtValue.ToString("o", CultureInfo.InvariantCulture) : dtValue.ToString(Format);
+                    string.IsNullOrWhiteSpace(Format) ? dtValue.ToString("o", CultureInfo.InvariantCulture) : dtValue.ToString(Format, CultureInfo.InvariantCulture);
             }
 
-            return dtValue.Ticks;
+            // The binary form holds the ticks and the kind of the value. For values of an unspecified kind, it equals their ticks.
+            return dtValue.ToBinary();
         }
 
         /// <inheritdoc />
@@ -78,29 +81,44 @@ namespace ImpossibleOdds.Serialization.Processors
                 case DateTime _:
                     return dataToDeserialize;
                 case string dateTimeStr:
+                    // When a format is set, the value is expected in that format first.
+                    // The round-trip formats restore the kind of the value.
+                    if (!string.IsNullOrWhiteSpace(Format) &&
+                        DateTime.TryParseExact(dateTimeStr, Format, CultureInfo.InvariantCulture, IsRoundTripFormat(Format) ? DateTimeStyles.RoundtripKind : DateTimeStyles.None, out DateTime exactResult))
+                    {
+                        return exactResult;
+                    }
+
+                    // Without a format, or when the value doesn't match it, fall back to parsing the value in any format the invariant culture accepts.
+                    // The round-trip style restores the kind of ISO 8601 values.
                     try
                     {
-                        return
-                            // The round-trip style restores the kind of ISO 8601 values. Values in other formats are read as before.
-                            string.IsNullOrWhiteSpace(Format) ? DateTime.Parse(dateTimeStr, context.Definition.FormatProvider, DateTimeStyles.RoundtripKind) : DateTime.ParseExact(dateTimeStr, Format, CultureInfo.InvariantCulture);
+                        return DateTime.Parse(dateTimeStr, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
                     }
                     catch (Exception e)
                     {
                         throw new SerializationException($"Failed to parse the string value to a value of type {nameof(DateTime)}.", e);
                     }
-                case IConvertible convertible:
+                case IConvertible _:
+                    // Read as the binary form, which restores the kind of the value.
+                    // Plain ticks don't use the bits that hold the kind, so they're read as values of an unspecified kind, as before.
+                    long binary = SerializationUtilities.ToWholeInt64(dataToDeserialize, typeof(DateTime));
                     try
                     {
-                        long ticks = Convert.ToInt64(convertible);
-                        return new DateTime(ticks);
+                        return DateTime.FromBinary(binary);
                     }
-                    catch (Exception e)
+                    catch (ArgumentException e)
                     {
-                        throw new SerializationException($"Failed to convert the value to a value of type {nameof(DateTime)}.", e);
+                        throw new SerializationException($"The value {binary} is not a valid value of type {nameof(DateTime)}.", e);
                     }
                 default:
                     throw new SerializationException($"Failed to deserialize to a value of type {nameof(DateTime)}.");
             }
+        }
+
+        private static bool IsRoundTripFormat(string format)
+        {
+            return (format == "o") || (format == "O");
         }
 
         /// <summary>

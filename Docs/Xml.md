@@ -45,7 +45,9 @@ A serialized result of an `Actor` object could look something like this:
 
 **Note**: XML attributes can only represent a singular, non-complex value. Keep this in mind when placing it above a member!
 
-When your object would function as the root of the XML document, you can provide the `XmlObject` attribute with an optional `RootName` value. If no root name is specified, then the name of the type is used. The object you serialize must always be decorated with the `XmlObject` attribute, or the XML processor will throw an `XmlException`.
+When your object would function as the root of the XML document, you can provide the `XmlObject` attribute with an optional `RootName` value. If no root name is specified, then the name of the type is used. The object you serialize must always be decorated with the `XmlObject` attribute, or the XML processor will throw a `SerializationException`.
+
+When deserializing, the root element must have that same name, so that data meant for another type isn't read by accident. A root element with a different name throws a `SerializationException`, also when only its casing differs. When the data holds [type information](#type-information) for a sub-type, the root element is expected to have the name of that sub-type instead, as an instance of it wrote the data. Keep this in mind when renaming a root type or changing its `RootName`: data written before the change no longer loads, unless you set the `RootName` to the old name.
 
 ```cs
 [XmlObject(RootName = "IMDB")]
@@ -68,7 +70,7 @@ The `xsi` namespace is always declared on the root element. It is used for stori
 
 ### Arrays and lists
 
-When your object contains a list or array with data that needs to be included in the XML document, you can use the `XmlListElement` attribute on that member. It allows you to define a custom name for the elements in the list using the optional `EntryName` property. When left open, the default name `Entry` will be used. The member must be of a type that implements the `IList` interface, e.g. an array or a `List<T>`.
+When your object contains a list or array with data that needs to be included in the XML document, you can use the `XmlListElement` attribute on that member. It allows you to define a custom name for the elements in the list using the optional `EntryName` property. When left open, the default name `Entry` will be used. The member must be of a type that implements the `IList` interface, e.g. an array or a `List<T>`, or be a list interface such as `IList<T>` or `IReadOnlyList<T>`, which is read back as a `List<T>`.
 
 ```cs
 [XmlObject(RootName = "IMDB")]
@@ -98,6 +100,100 @@ An example output of such an object could be:
 ```
 
 When reading the list back in, child elements that aren't named after the `EntryName` are skipped.
+
+#### Nested lists
+
+For lists of lists, e.g. `List<List<int>>`, the `XmlListElement` attribute can also name the entries of the nested lists, with its `NestedEntryNames` property. `EntryName` names the entries of the list itself, the first nested name the entries of the lists inside it, the second the entries of the lists inside those, and so on. The names can also be passed to the constructor, after the element's name:
+
+```cs
+[XmlObject]
+public class Seating
+{
+	[XmlListElement("Seats", "Row", "Seat")]	// Same as: EntryName = "Row", NestedEntryNames = new[] { "Seat" }
+	private List<List<string>> seats = new List<List<string>>();
+}
+```
+
+```xml
+<Seats>
+  <Row>
+    <Seat>Alice</Seat>
+    <Seat>Bob</Seat>
+  </Row>
+  <Row>
+    <Seat>Charlie</Seat>
+  </Row>
+</Seats>
+```
+
+The same rule applies on each level of nesting:
+
+* A level with a name has its entries written with that name. When reading, entries with another name are skipped.
+* A level without a name, i.e. a `null` or empty name, or a level beyond the given names, keeps the element names its entries are written with, e.g. `Entry` for simple values, or the `EntryName` of a [custom list](#custom-lists). When reading, entries of any name are accepted, unless a custom list names them.
+
+Only entries that hold a list are named further, based on their value rather than their declared type, so the members of objects inside the lists keep their names, and the lists inside a `List<object>` are named too.
+
+The example below stores the same tile map twice. Without nested names, only the entries of the outer array are named, and the entries of the inner arrays keep the name `Entry`. With nested names, the first two levels get a name of their own. The third level isn't named, so like the inner arrays of the first member, its entries keep the name they're written with and accept any name when reading.
+
+```cs
+[XmlObject]
+public class TileMap
+{
+	[XmlListElement("Rows", "Row")]
+	private int[][] rows = null;
+
+	[XmlListElement("Layers", "Layer", "Row")]
+	private int[][][] layers = null;
+}
+```
+
+```xml
+<TileMap>
+  <Rows>
+    <Row>
+      <Entry>1</Entry>
+      <Entry>0</Entry>
+    </Row>
+  </Rows>
+  <Layers>
+    <Layer>
+      <Row>
+        <Entry>1</Entry>
+        <Entry>0</Entry>
+      </Row>
+    </Layer>
+  </Layers>
+</TileMap>
+```
+
+#### Custom lists
+
+Your own list types, i.e. classes or structs that implement the `IList` interface, can be marked with the `XmlList` attribute. Their entries are processed like those of any other list, and are named after the attribute's `EntryName` property, which defaults to `Entry`. On top of that, members of the list type that are marked with the `XmlAttribute` attribute are saved as attributes of the list element. Other member attributes aren't supported on custom lists, and will throw an `XmlException`.
+
+```cs
+[XmlList(EntryName = "Episode")]
+public class Season : List<string>
+{
+	[XmlAttribute]
+	public int Number;
+}
+
+[XmlObject]
+public class Series
+{
+	[XmlElement("Season")]
+	private Season season = new Season();
+}
+```
+
+```xml
+<Season Number="1">
+  <Episode>Pilot</Episode>
+  <Episode>Cat's in the Bag...</Episode>
+</Season>
+```
+
+Custom lists support the `XmlRequired` attribute, the serialization callbacks and type information through the `XmlType` attribute, but the type information can only be stored in an attribute, as the child elements are its entries. When a custom list is placed on a member with the `XmlListElement` attribute, the `EntryName` of the member takes precedence over the one of the list. A custom list is created using its parameterless constructor when deserializing, as lists need it to set up their storage.
 
 ### Dictionaries
 
@@ -132,9 +228,13 @@ To tell a `null` value apart from an empty one, e.g. an empty string or list, `n
 </Actor>
 ```
 
-This applies to members with the `XmlElement` attribute, to entries of lists, and to values of dictionaries. Such elements are deserialized back to `null`, whereas empty elements that aren't marked will produce empty values. Nullable value types, e.g. `int?`, are supported as well.
+Such elements are deserialized back to `null`, whereas empty elements that aren't marked produce empty values. Nullable value types, e.g. `int?`, are supported as well.
 
-Members with the `XmlAttribute` or `XmlListElement` attribute are left out of the document entirely when their value is `null`.
+Members follow the same rules as JSON members:
+
+* **Writing**: by default, members with the `XmlElement`, `XmlListElement` or `XmlCData` attribute and a `null` value are written as a nil element. Set the `NullValueHandling` property of the serialization definition to `NullValueHandling.Ignore` to leave them out instead, or override it per member with the `NullValueHandling` property of the member's attribute. A member marked with `XmlRequired` is always written, and throws when its value is `null` and `NullCheck` is enabled. Entries of lists and values of dictionaries are always written.
+* **Attributes**: an XML attribute can't represent a `null` value, so members with the `XmlAttribute` attribute are always left out when their value is `null`. A required one throws instead, as leaving it out would fail its own required check when read.
+* **Reading**: a nil element assigns `null` to the member, also when deserializing onto an existing object, while a member that isn't present is left untouched. An `XmlCData` element without a CDATA section is read as `null` too. A `null` value for a type that can't hold it, e.g. a nil element for an `int`, throws rather than becoming `0`.
 
 ### CDATA
 
@@ -324,7 +424,7 @@ public class Actor
 }
 ```
 
-When this data is not present, the serialization system will halt and throw an `XmlException` upwards to let you know the data is faulty. By default, this makes the processor check whether an element or attribute is present in the XML data, not whether this value is `null` or not. If the data is also required not to be `null`, e.g. an element marked with `xsi:nil`, then the `NullCheck` property can be enabled.
+When this data is not present, the serialization system will halt and throw a `SerializationException` upwards to let you know the data is faulty. By default, this makes the processor check whether an element or attribute is present in the XML data, not whether this value is `null` or not. If the data is also required not to be `null`, e.g. an element marked with `xsi:nil`, then the `NullCheck` property can be enabled.
 
 ```cs
 [XmlObject]
@@ -457,9 +557,11 @@ public class MovieDatabase
 }
 ```
 
+Infinite `float` and `double` values are written as `INF` and `-INF`, the notation of XML Schema, and `NaN` as `NaN`. All three are read back, as is .NET's own `Infinity` notation. A number that is too large for its type, e.g. `1e40` for a `float`, throws a `SerializationException` rather than becoming infinite.
+
 When reading from a string or text reader, only the elements and attributes that your types can consume are kept while reading the XML data. Everything else is skipped, which keeps the cost of reading large documents down.
 
-The XML data can also be applied onto an existing instance. Members that are not present in the XML data are left untouched, so they keep their current value, unless they are marked as required.
+The XML data can also be applied onto an existing instance. Members that are not present in the XML data are left untouched, so they keep their current value, unless they are marked as required. A list or dictionary that the data is applied to has its contents replaced by the data, rather than merged with it. An array keeps its size: its remaining entries are reset to their default value, and data with more entries than the array can hold throws a `SerializationException`.
 
 ```cs
 MovieDatabase movieDB = new MovieDatabase();
@@ -467,6 +569,15 @@ XmlProcessor.Deserialize(movieDB, xmlStr);
 ```
 
 **Note**: when the XML processor creates a new instance of a class itself, it does so without calling its constructor or running its field initializers. Members that are not present in the XML data will then have their default value, e.g. `null` for a list. Use the `OnXmlDeserialized` callback if such members need a value.
+
+## Errors
+
+While serializing or deserializing, only two types of exceptions can come out of the XML processor:
+
+* An `XmlException`: the data isn't valid XML, or contains something that XML can't represent. For example, a character that XML can't hold, a `null` value for a required member that is written as an attribute, a dictionary key that is empty once serialized, CDATA that isn't valid Base64, or an XML attribute used where it can't be, e.g. `XmlListElement` on a member that isn't a list. This is always the `XmlException` of this toolkit (`ImpossibleOdds.Xml`), never the one of `System.Xml`, which is kept as its `InnerException` instead.
+* A `SerializationException`: the data doesn't fit your objects, or one of your objects can't be processed. For example, a missing [required value](#required-values), a number with a fraction for an integer member, an object without the `XmlObject` attribute, or a root element whose name doesn't match the target type. When one of your own methods fails, e.g. a [callback](#callbacks) or a property's getter or setter, its exception is kept as the `InnerException`.
+
+Apart from these, a `null` argument throws an `ArgumentNullException` before anything is processed, and a cancelled operation throws an `OperationCanceledException`. See the [errors section][AdvancedSerializationErrors] of the advanced serialization documentation for the full overview.
 
 ## Asynchronous Processing
 
@@ -535,6 +646,8 @@ Each of these callbacks may accept parameters of the following types:
 
 * `XElement`, which is the XML element the object is being serialized into, or deserialized from.
 * `IProcessor` (see the [Advanced Serialization][AdvancedSerialization] topic for more information), which is the processor that is currently processing your data. In the context of XML, this processor will be of type `XmlCustomObjectProcessor`.
+
+A parameter of type `object` receives the XML element. Any other parameter receives its default value.
 
 ```cs
 [OnXmlSerialized]
@@ -695,3 +808,4 @@ public class MovieDatabase
 [Logo]: ./Images/ImpossibleOddsLogo.png
 [BinaryFormatterInfo]: https://docs.microsoft.com/en-us/dotnet/standard/serialization/binary-serialization
 [AdvancedSerialization]: ./Serialization.md
+[AdvancedSerializationErrors]: ./Serialization.md#errors

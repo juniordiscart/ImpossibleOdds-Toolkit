@@ -40,31 +40,13 @@ namespace ImpossibleOdds.Addressables.Tests
 		}
 
 		/// <summary>
-		/// Can waiting for completion finish the operation?
-		/// </summary>
-		public bool CompleteOnWait
-		{
-			get;
-			set;
-		} = true;
-
-		/// <summary>
-		/// The result the operation finishes with when it's waited on.
+		/// The result the operation finishes with, successfully, when it's waited on.
 		/// </summary>
 		public T WaitResult
 		{
 			get;
 			set;
 		}
-
-		/// <summary>
-		/// Whether the operation succeeds when it's waited on.
-		/// </summary>
-		public bool WaitSuccess
-		{
-			get;
-			set;
-		} = true;
 
 		/// <inheritdoc />
 		protected override float Progress => TestProgress;
@@ -100,9 +82,9 @@ namespace ImpossibleOdds.Addressables.Tests
 		/// <inheritdoc />
 		protected override bool InvokeWaitForCompletion()
 		{
-			if (!IsFinished && CompleteOnWait)
+			if (!IsFinished)
 			{
-				Finish(WaitResult, WaitSuccess);
+				Finish(WaitResult, true);
 			}
 
 			return true;

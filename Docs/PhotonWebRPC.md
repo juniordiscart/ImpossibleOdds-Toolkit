@@ -28,7 +28,7 @@ To start defining your custom request objects, start by having a look at the `IW
 
 The first essential part of your WebRPC request is the URL and its potential parameters. The value of the `UriPath` property should return the inner routing-path on the server as the base URL should already be configured in your Photon application dashboard.
 
-This tool will extract and append URL parameters when you define members on your request object with the `WebRpcUrlField` attribute:
+This tool will extract and append URL parameters when you define members on your request object with the `WebRpcUrlField` attribute. URL parameters are limited to values that can be written as text: primitive types, `decimal`, `string`, enums, `DateTime`, `TimeSpan`, `Version`, `Guid`, `IPAddress` and `IPEndPoint`. A value of another type, e.g. a `Vector3`, a list or an object of your own, throws a `SerializationException`.
 
 ```cs
 public class UpdateLeaderboardRequest : IWebRpcRequest
@@ -59,6 +59,8 @@ To start off, objects that must be included in the request result should be mark
 
 * The `WebRpcObject` attribute on your object will process your object to a JSON object and will use the `WebRpcField` attributes placed over the members to serialize them under the key given to the attribute.
 * The `WebRpcArray` attribute on your object will process the data to a JSON array and will use the `WebRpcIndex` attributes over your object's members to insert their value at their desired index of the result.
+
+The key of a `WebRpcField` attribute is optional: without one, the name of the member is used. The attribute can be placed on both fields and properties.
 
 **Note**: your request object itself is required to be decorated with the `WebRpcObject` attribute as well because, as you'll come to know [later](#webrpc-messenger), additional fields need to be appended to the request's body for it to be able to match incoming responses.
 
@@ -213,13 +215,15 @@ messenger.MessageConfigurator = new WebRpcMessenger.DefaultMessageConfigurator(
 
 **Note**: changing the `TypeResolutionKey` while requests or responses are being processed with that definition can have unexpected results: part of the data may be processed with the old key and part with the new one. Set the key before the definition is used.
 
+Members of the body with a `null` value are written as `null` by default. Set the `NullValueHandling` property of the `WebRpcBodySerializationDefinition` to `NullValueHandling.Ignore` to leave them out, or override it per member with the `NullValueHandling` property of the `WebRpcField` attribute. Members marked with `WebRpcRequired` are always written. The same rules as for [JSON null values][JsonNullValues] apply.
+
 ## WebRPC Messenger
 
 To send a WebRPC request over the Photon network, you don't address it directly anymore. Instead, your request is prepared by a `WebRpcMessenger`. The messenger takes care of transforming your object into a Photon-compatible data structure, tracking its progress and processing the response.
 
 Any instance of the `WebRpcMessenger` requires the use of a Photon `LoadBalancingClient`. It is the component that provides the gateway for sending out requests. By default, you can provide the `PhotonNetwork.NetworkingClient` as a parameter. When you work with a more advanced Photon network setup, you might need to provide a different one. The messenger will hook into the load balancing client's event callback system to get notified about received responses.
 
-When you're done, you can call `Dispose` on the messenger, which will clear itself from the load balancing client.
+When you're done, you can call `Dispose` on the messenger, which will clear itself from the load balancing client. Requests that are still pending are stopped, since they can't receive a response anymore.
 
 ```cs
 public class WebRpcTest : MonoBehaviour
@@ -250,11 +254,11 @@ public class WebRpcTest : MonoBehaviour
 }
 ```
 
-A message completes when its response is received and the response's `IsSuccess` property is true. It fails when the response reports it wasn't successful, or when no response was received in time, as described in the [Timeouts & Errors section](#timeouts--errors).
+A message completes when its response is received and the response's `IsSuccess` property is true. It fails when the response reports it wasn't successful, when the response couldn't be processed, or when no response was received in time, as described in the [Timeouts & Errors section](#timeouts--errors).
 
 A few things worth knowing about sending requests:
 
-* Photon has to be connected and ready before you can send requests. `SendRequest` throws an exception otherwise.
+* Photon has to be connected and ready before you can send requests, on the Master Server or a Game Server. `SendRequest` throws an exception otherwise, also while only connected to the Name Server, which doesn't accept WebRPC calls.
 * The request is checked before anything is sent out. When it has no `WebRpcResponseType` attribute defined, or the type it refers to doesn't implement `IWebRpcResponse`, `SendRequest` throws an exception right away.
 * Requests are tracked by reference. Sending the same request object again while it's still pending returns the handle of the pending one, rather than sending it out a second time. Two different request objects are always sent separately, even when they hold the same data.
 * An exception thrown by one of your callbacks or event listeners is logged, and doesn't prevent the others from being notified.
@@ -265,10 +269,12 @@ For each request sent through the `WebRpcMessenger`, it will return you a messag
 
 The handle exposes the following information about your request:
 
-* `IsDone` is true when a response was received, or when the request was stopped or timed out.
+* `IsDone` is true when a response was received, or when the request was stopped, timed out, or its response couldn't be processed.
 * `IsStopped` is true when the request was stopped before a response was received.
 * `IsTimedOut` is true when no response was received within the messenger's timeout.
-* `Response` holds the processed response object. It is `null` when the request was stopped or timed out.
+* `ProcessingException` holds the exception thrown while processing the response, e.g. when its data doesn't fit the response object. The request is reported as failed in that case.
+* `Response` holds the processed response object. It is `null` when the request was stopped, timed out, or its response couldn't be processed.
+* `ResultCode` holds the result code returned by the web service: 0 means OK, and -1 means the web service didn't return one.
 * `DebugMessage` holds the debug message returned by the server, if any.
 
 Additionally, the handle is yieldable. So you can use it in a coroutine to wait for it to complete and continue.
@@ -301,9 +307,9 @@ public class WebRpcTest : MonoBehaviour
 		// Wait for it to complete.
 		yield return messageHandle;
 
-		if (messageHandle.IsStopped || messageHandle.IsTimedOut)
+		if (messageHandle.Response == null)
 		{
-			// No response was received.
+			// No response: the request was stopped, timed out, or its response couldn't be processed.
 			yield break;
 		}
 		else if (!messageHandle.Response.IsSuccess)
@@ -326,7 +332,7 @@ You can check whether a request is still underway using the `IsPending` method, 
 
 ### Timeouts & Errors
 
-When Photon reports that a WebRPC call failed, e.g. because the Photon application isn't configured for WebRPC, too many requests are being sent, or the web service ran into an error, it doesn't tell which call it was. The messenger logs these errors and raises its `onWebRpcError` event, which passes along Photon's `OperationResponse`. However, it can't match the error to a pending request. Such a request remains pending until it's stopped, or until it times out.
+When Photon reports that a WebRPC call failed, e.g. because the Photon application isn't configured for WebRPC, too many requests are being sent, or the web service ran into an error, it doesn't tell which call it was. The messenger logs these errors, any non-zero return code, and raises its `onWebRpcError` event, which passes along Photon's `OperationResponse`. However, it can't match the error to a pending request. Such a request remains pending until it's stopped, or until it times out.
 
 By default, requests wait for a response indefinitely. Set the messenger's `Timeout` property to have requests fail when no response is received in time. Timed out requests are reported through the `onMessageFailed` event and targeted callbacks, with their handle's `IsTimedOut` property set and an empty response. Setting the timeout back to zero disables it again.
 
@@ -402,6 +408,10 @@ public class WebRpcTest : MonoBehaviour
 		{
 			Log.Error("No response was received in time while updating the leaderboard.");
 		}
+		else if (response == null)
+		{
+			Log.Error($"The response for updating the leaderboard couldn't be processed: {handle.ProcessingException.Message}");
+		}
 		else if (response.IsSuccess)
 		{
 			Log.Info($"Result status: {response.ResultCode.DisplayName()}.");
@@ -414,7 +424,7 @@ public class WebRpcTest : MonoBehaviour
 }
 ```
 
-**Note**: the callback methods with the `WebRpcResponseCallback` attribute can take their parameters in any order, and each of them is optional. So feel free to leave out any that you don't need. They are invoked for failed requests as well, and when a request timed out, the response parameter is `null`.
+**Note**: the callback methods with the `WebRpcResponseCallback` attribute can take their parameters in any order, and each of them is optional. So feel free to leave out any that you don't need. They are invoked for failed requests as well, and when a request timed out or its response couldn't be processed, the response parameter is `null`. Check it before using it.
 
 ### Request & Response Identifiers
 
@@ -468,7 +478,7 @@ public class WebRpcTest : MonoBehaviour
 
 		WebRpcMessenger.DefaultMessageConfigurator customMessageConfigurator = new WebRpcMessenger.DefaultMessageConfigurator(
 			new JsonSerializationDefinition(),	// Use a JSON definition.
-			new HttpURLSerializationDefinition(),	// HTTP URL definition.
+			new HttpUrlSerializationDefinition(),	// HTTP URL definition.
 			"MyRequestKey",		// Apply a custom request key for matching responses.
 			"MyResponseKey");	// Set a custom response key to be expected in the responses.
 
@@ -603,6 +613,10 @@ public class WebRpcTest : MonoBehaviour
 		{
 			Log.Error("No response was received in time while updating the leaderboard.");
 		}
+		else if (response == null)
+		{
+			Log.Error($"The response for updating the leaderboard couldn't be processed: {handle.ProcessingException.Message}");
+		}
 		else if (response.IsSuccess)
 		{
 			Log.Info($"Result status: {response.ResultCode.DisplayName()}.");
@@ -625,9 +639,9 @@ public class WebRpcTest : MonoBehaviour
 		// Wait for it to complete.
 		yield return messageHandle;
 
-		if (messageHandle.IsStopped || messageHandle.IsTimedOut)
+		if (messageHandle.Response == null)
 		{
-			// No response was received.
+			// No response: the request was stopped, timed out, or its response couldn't be processed.
 			yield break;
 		}
 		else if (!messageHandle.Response.IsSuccess)
@@ -651,6 +665,7 @@ Check out the WebRPC sample scene for a hands-on example! Please note that you n
 [PhotonUnityAssetStore]: https://assetstore.unity.com/publishers/298
 [HttpToolPostRequests]: ./Http.md#post-requests
 [JsonTypeInfo]: ./Json.md#type-information
+[JsonNullValues]: ./Json.md#null-values
 [JsonTool]: ./Json.md
 [HttpTool]: ./Http.md
 [XmlTool]: ./Xml.md

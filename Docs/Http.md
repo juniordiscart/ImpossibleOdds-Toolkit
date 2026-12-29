@@ -25,6 +25,9 @@ There are several types of HTTP requests that you can create. Each type has a di
 * `GET`: a request type to retrieve information or download larger pieces of data.
 * `POST`: a request type to send structured/complex data such as a filled in form by the user.
 * `PUT`: a request type to upload larger packs of data such as images or other files.
+* `DELETE`: a request type to remove a resource on the server.
+
+`POST` requests can also send their data as `multipart/form-data`, e.g. to submit a form with files attached.
 
 **Note**: there are more request-types supported by the `UnityWebRequest` class, but these are currently unsupported by this tool.
 
@@ -48,16 +51,16 @@ public class GetLeaderboardRequest : IHttpRequest
 }
 ```
 
-Typically, a URL can also contain parameters. To add a parameter to the URL, use the `HttpURLField` attribute on the members of your request class. You can provide an optional name to be used as the parameter name. When left empty, the name of the member is used instead.
+Typically, a URL can also contain parameters. To add a parameter to the URL, use the `HttpUrlField` attribute on the members of your request class. You can provide an optional name to be used as the parameter name. When left empty, the name of the member is used instead.
 
 In the `URL` property it's expected to get the base address for the request, which will get appended with the generated parameters. However, you can safely define parameters already in this URL address string if you like. The framework will take care of properly appending them, if any.
 
 ```cs
 public class GetLeaderboardRequest : IHttpPostRequest
 {
-	[HttpURLField("debug")]
+	[HttpUrlField("debug")]
 	private bool includeDebugInfo = false;
-	[HttpURLField]
+	[HttpUrlField]
 	private string platform = "steam";
 
 	public string URL
@@ -69,14 +72,14 @@ public class GetLeaderboardRequest : IHttpPostRequest
 }
 ```
 
-Less common is to define additional headers, but is sometimes necessary nonetheless. This can be done by using the `HttpHeaderField` attribute in much the same way as you would do for URL parameters. They are limited to primitive or basic types, however. Just like a URL parameter, you can define an alias for the header by providing it with a string value. For more information about HTTP headers, please read up at [this documentations page](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers).
+Less common is to define additional headers, but is sometimes necessary nonetheless. A header or URL parameter whose value is `null` is left out. An empty value is kept, e.g. a URL parameter is written as `name=`. This can be done by using the `HttpHeaderField` attribute in much the same way as you would do for URL parameters. Like URL parameters, they are limited to values that can be written as text: primitive types, `decimal`, `string`, enums, `DateTime`, `TimeSpan`, `Version`, `Guid`, `IPAddress` and `IPEndPoint`. A value of another type, e.g. a `Vector3`, a list or an object of your own, throws a `SerializationException`. Just like a URL parameter, you can define an alias for the header by providing it with a string value. For more information about HTTP headers, please read up at [this documentations page](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers).
 
 ```cs
 public class GetLeaderboardRequest : IHttpPostRequest
 {
-	[HttpURLField("debug")]
+	[HttpUrlField("debug")]
 	private bool includeDebugInfo = false;
-	[HttpURLField]
+	[HttpUrlField]
 	private string platform = "steam";
 
 	[HttpHeaderField]
@@ -97,14 +100,14 @@ The above example would generate a URL to `https://my.domain.com/getleaderboard.
 
 `GET`-type requests mainly exist to ask the server to fetch resources, e.g. a leaderboard, an image or something else.
 
-To have your request object be picked up by the framework as a `GET` request, simply implement the `IHttpGetRequest` interface. It doesn't require you to actually implement anything extra. Its parameters are defined through the URL. So, any parameters should be added using the `HttpURLField` attribute as seen in the [URL & Headers section](#url--headers).
+To have your request object be picked up by the framework as a `GET` request, simply implement the `IHttpGetRequest` interface. It doesn't require you to actually implement anything extra. Its parameters are defined through the URL. So, any parameters should be added using the `HttpUrlField` attribute as seen in the [URL & Headers section](#url--headers).
 
 ```cs
 public class GetLeaderboardRequest : IHttpGetRequest
 {
-	[HttpURLField("debug")]
+	[HttpUrlField("debug")]
 	private bool includeDebugInfo = false;
-	[HttpURLField]
+	[HttpUrlField]
 	private string platform = "steam";
 
 	[HttpHeaderField]
@@ -163,6 +166,33 @@ An example output of this data placed in the body of the request could be:
 
 Just like with `GET`-type requests, you can still add any additional URL and header parameters!
 
+The body is sent as-is, UTF-8 encoded, with the `application/json` content type (`HttpMessenger.JsonContentType`).
+
+Members of the body with a `null` value are written as `null` by default. Set `NullValueHandling.Ignore` on the `HttpBodySerializationDefinition` given to the message configurator to leave them out, or use the `NullValueHandling` property of a member's `HttpBodyField` attribute, e.g. to tell a field that should be cleared (`null`) apart from one that should be left unchanged (left out). Members marked with `HttpBodyRequired` are always written. The same rules as for [JSON null values][JsonNullValues] apply. The body can also contain instances of anonymous types, e.g. `new { id = 5 }`, which are written as JSON objects (a response can't be read into an anonymous type, but its data can be read into a dictionary or a type of your own), as well as `IPAddress` and `IPEndPoint` values, which are written as strings.
+
+### Multipart Form Data Requests
+
+To upload files or form fields as `multipart/form-data`, e.g. to submit a web form with a file attached, implement the `IHttpMultiPartPostRequest` interface. It requires a `FormSections` property, which returns the sections of the form, using Unity's `IMultipartFormSection` implementations. The request is sent as a `POST`-type request.
+
+```cs
+[HttpResponseType(typeof(UploadResponse))]
+public class UploadScreenshotRequest : IHttpMultiPartPostRequest
+{
+	public IEnumerable<IMultipartFormSection> FormSections
+	{
+		get
+		{
+			yield return new MultipartFormDataSection("title", "My screenshot");
+			yield return new MultipartFormFileSection("file", File.ReadAllBytes("screenshot.png"), "screenshot.png", "image/png");
+		}
+	}
+
+	// Other details omitted...
+}
+```
+
+An `HttpException` is thrown when sending the request if `FormSections` returns `null`.
+
 ### PUT Requests
 
 To upload larger pieces of data to a server you typically use `PUT`-type requests. These can be used to send over data 'as is', without additional processing, at least, not by this framework.
@@ -196,6 +226,23 @@ public class MyBinaryPutRequest : IHttpPutBinaryRequest
 ```
 
 Here too, you can also define any additional URL parameters and custom headers if needed.
+
+### DELETE Requests
+
+To remove a resource on the server, implement the `IHttpDeleteRequest` interface. Like `GET`-type requests, it requires nothing more than the URL, and any URL and header parameters you define. The response body of a `DELETE`-type request is kept, so it can be processed as a structured response as well.
+
+```cs
+[HttpUrlObject, HttpResponseType(typeof(DeleteScoreResponse))]
+public class DeleteScoreRequest : IHttpDeleteRequest
+{
+	[HttpUrlField("id")]
+	private readonly string scoreID;
+
+	public string URL => "https://example.com/scores";
+
+	// Other details omitted...
+}
+```
 
 ## Responses
 
@@ -276,7 +323,7 @@ public class GetLeaderboardResponse : IHttpStructuredResponse
 
 ### Custom Data Responses
 
-When your response implements the `IHttpCustomResponse` interface, the framework expects you to process the response further. This might be necessary in case you need to unpack or decrypt the returned data. The `ProcessResponse` method will get called on the response object along with the `UnityWebRequest` that is associated with it. This allows you to take the raw data of the response and perform the actions that are necessary. An exception thrown by your `ProcessResponse` method is logged, and the response is passed on as it is.
+When your response implements the `IHttpCustomResponse` interface, the framework expects you to process the response further. This might be necessary in case you need to unpack or decrypt the returned data. The `ProcessResponse` method will get called on the response object along with the `UnityWebRequest` that is associated with it. This allows you to take the raw data of the response and perform the actions that are necessary. An exception thrown by your `ProcessResponse` method is logged, and the request is reported as failed, as described in the [Message Handles section](#message-handles).
 
 **Note**: the `UnityWebRequest` is owned by the messenger, and is disposed once all callbacks and events have been notified. Don't hold on to it after `ProcessResponse` returns.
 
@@ -325,7 +372,7 @@ bodyDefinition.TypeResolutionKey = "$type";
 
 messenger.MessageConfigurator = new HttpMessenger.DefaultMessageConfigurator(
 	bodyDefinition,
-	new HttpURLSerializationDefinition(),
+	new HttpUrlSerializationDefinition(),
 	new HttpHeaderSerializationDefinition());
 ```
 
@@ -421,9 +468,10 @@ public class HttpTest : MonoBehaviour
 The handle exposes the following information about your request:
 
 * `IsDone` is true when the request has completed, failed, or was stopped.
-* `IsError` is true when the request encountered a network or server error.
+* `IsError` is true when the request encountered a network or server error, or when its response couldn't be processed.
 * `IsStopped` is true when the request was stopped before it could complete.
 * `ResponseCode` and `Error` hold the HTTP response code and the error message of the request, once it's done.
+* `ProcessingException` holds the exception thrown while processing the response, e.g. a structured response that isn't valid JSON. The request is reported as failed in that case, and `Error` holds the exception's message.
 * `Response` holds the processed response object. It is `null` when the request failed or was stopped.
 
 While the request is in progress, the handle also allows you to work with the actual instance of the `UnityWebRequest` through its `WebRequest` property, e.g. to check up on the download progress of resources. The messenger owns this web request: it remains available while the callbacks and events are invoked, and is disposed afterwards, after which the `WebRequest` property is `null`. So, when you check on a handle after it's done, use its `IsError`, `ResponseCode` and `Error` properties instead.
@@ -517,7 +565,7 @@ public class HttpTest : MonoBehaviour
 		// for the body of the POST-type requests, while keeping everything else the same.
 		HttpMessenger.DefaultMessageConfigurator customMessageConfigurator = new HttpMessenger.DefaultMessageConfigurator(
 			new JsonSerializationDefinition(),	// Use a JSON definition.
-			new HttpURLSerializationDefinition(),	// Standard URL definition.
+			new HttpUrlSerializationDefinition(),	// Standard URL definition.
 			new HttpHeaderSerializationDefinition());	// Standard header definition.
 
 		messenger.MessageConfigurator = customMessageConfigurator;
@@ -525,7 +573,7 @@ public class HttpTest : MonoBehaviour
 }
 ```
 
-The `HttpMessenger`'s default implementation can also be switched out for a completely custom message configurator, by implementing the `IHttpMessageConfigurator` interface, which requires the implementation of setting up the serialization of your request and responses. For inspiration, you can always check out the `DefaultMessageConfigurator` implementation in the messenger class.
+The `HttpMessenger`'s default implementation can also be switched out for a completely custom message configurator, by implementing the `IHttpMessageConfigurator` interface, which requires the implementation of setting up the serialization of your request and responses. For inspiration, you can always check out the `DefaultMessageConfigurator` implementation in the messenger class. The header keys and values, and the URL parameters it returns, are converted to text the way `SerializationUtilities.PostProcessValue` does, e.g. a `Version` or `Uri` through its `ToString` method. See the [serialization utilities][SerializationUtilities] for the full rules.
 
 **Note**: tread carefully when assigning custom serialization definitions to message configurators as not every serialization definition's output is compatible in terms of supported data types, even when they share the same interfaces. For example, the `XmlSerializationDefinition` from the [XML][XmlTool] tool cannot be used as it does not output supported data structures for the `UnityWebRequest` class to deal with, e.g. it stores data in `XElement` structures, rather than dictionaries and lists. For XML support, a fully custom message configurator should be written.
 
@@ -574,9 +622,9 @@ public enum ResponseError
 [HttpBodyObject, HttpResponseType(typeof(GetLeaderboardResponse))]
 public class GetLeaderboardRequest : IHttpPostRequest
 {
-	[HttpURLField("debug")]
+	[HttpUrlField("debug")]
 	private bool includeDebugInfo = false;
-	[HttpURLField]
+	[HttpUrlField]
 	private string platform = "steam";
 
 	[HttpHeaderField]
@@ -690,4 +738,6 @@ Check out the HTTP sample scene for a hands-on example! It will make requests to
 [XmlTool]: ./Xml.md
 [WebRPCTool]: ./PhotonWebRPC.md
 [SerializationTool]: ./Serialization.md
+[SerializationUtilities]: ./Serialization.md#serialization-utilities
 [JsonTypeInfo]: ./Json.md#type-information
+[JsonNullValues]: ./Json.md#null-values

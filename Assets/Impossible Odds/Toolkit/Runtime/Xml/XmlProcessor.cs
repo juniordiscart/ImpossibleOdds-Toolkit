@@ -96,8 +96,7 @@ namespace ImpossibleOdds.Xml
 			XmlReader xmlReader = (options?.ReaderSettings != null) ? XmlReader.Create(reader, options.ReaderSettings) : XmlReader.Create(reader);
 			using (xmlReader)
 			{
-				XDocument document = XDocument.Load(xmlReader);
-				return document;
+				return TranslateXmlErrors(() => XDocument.Load(xmlReader));
 			}
 		}
 
@@ -474,8 +473,6 @@ namespace ImpossibleOdds.Xml
 
 			options ??= defaultOptions;
 
-			XDocument document = ToXml(obj, CreateRootContext(GetDefinition(options), cancellationToken));
-
 			XmlWriterSettings writerSettings = new XmlWriterSettings
 			{
 				Indent = !options.CompactOutput,
@@ -483,8 +480,34 @@ namespace ImpossibleOdds.Xml
 				Encoding = options.Encoding
 			};
 
-			using XmlWriter xmlWriter = XmlWriter.Create(writer, writerSettings);
-			document.Save(xmlWriter);
+			TranslateXmlErrors(() =>
+			{
+				XDocument document = ToXml(obj, CreateRootContext(GetDefinition(options), cancellationToken));
+				using XmlWriter xmlWriter = XmlWriter.Create(writer, writerSettings);
+				document.Save(xmlWriter);
+				return document;
+			});
+		}
+
+		/// <summary>
+		/// Performs the work, reporting what XML can't read or represent with this toolkit's own XmlException:
+		/// text that isn't valid XML, a name that isn't valid in XML, or a character that XML can't hold.
+		/// System.Xml reports these with its own XmlException or an ArgumentException.
+		/// </summary>
+		private static TResult TranslateXmlErrors<TResult>(Func<TResult> work)
+		{
+			try
+			{
+				return work();
+			}
+			catch (System.Xml.XmlException e)
+			{
+				throw new XmlException($"The XML data is invalid. {e.Message}", e);
+			}
+			catch (ArgumentException e) when (e is not ArgumentNullException)
+			{
+				throw new XmlException($"The data can't be represented in XML. {e.Message}", e);
+			}
 		}
 
 		private static XmlReader CreateReader(TextReader reader, XmlOptions options)
@@ -500,9 +523,12 @@ namespace ImpossibleOdds.Xml
 			reader.ThrowIfNull(nameof(reader));
 
 			XmlSerializationDefinition definition = GetDefinition(options);
-			using XmlReader xmlReader = CreateReader(reader, options);
-			XDocument document = FromXml(new DeserializationState(definition, xmlReader), targetType);
-			return FromXml(targetType, document, CreateRootContext(definition, cancellationToken));
+			return TranslateXmlErrors(() =>
+			{
+				using XmlReader xmlReader = CreateReader(reader, options);
+				XDocument document = FromXml(new DeserializationState(definition, xmlReader), targetType);
+				return FromXml(targetType, document, CreateRootContext(definition, cancellationToken));
+			});
 		}
 
 		private static object ReadAs(Type targetType, XDocument document, XmlOptions options, CancellationToken cancellationToken)
@@ -510,7 +536,7 @@ namespace ImpossibleOdds.Xml
 			targetType.ThrowIfNull(nameof(targetType));
 			document.ThrowIfNull(nameof(document));
 
-			return FromXml(targetType, document, CreateRootContext(GetDefinition(options), cancellationToken));
+			return TranslateXmlErrors(() => FromXml(targetType, document, CreateRootContext(GetDefinition(options), cancellationToken)));
 		}
 
 		private static void ReadInto(object target, TextReader reader, XmlOptions options, CancellationToken cancellationToken)
@@ -519,9 +545,13 @@ namespace ImpossibleOdds.Xml
 			reader.ThrowIfNull(nameof(reader));
 
 			XmlSerializationDefinition definition = GetDefinition(options);
-			using XmlReader xmlReader = CreateReader(reader, options);
-			XDocument document = FromXml(new DeserializationState(definition, xmlReader), target.GetType());
-			FromXml(target, document, CreateRootContext(definition, cancellationToken));
+			TranslateXmlErrors(() =>
+			{
+				using XmlReader xmlReader = CreateReader(reader, options);
+				XDocument document = FromXml(new DeserializationState(definition, xmlReader), target.GetType());
+				FromXml(target, document, CreateRootContext(definition, cancellationToken));
+				return document;
+			});
 		}
 
 		private static void ReadInto(object target, XDocument document, XmlOptions options, CancellationToken cancellationToken)
@@ -529,7 +559,11 @@ namespace ImpossibleOdds.Xml
 			target.ThrowIfNull(nameof(target));
 			document.ThrowIfNull(nameof(document));
 
-			FromXml(target, document, CreateRootContext(GetDefinition(options), cancellationToken));
+			TranslateXmlErrors(() =>
+			{
+				FromXml(target, document, CreateRootContext(GetDefinition(options), cancellationToken));
+				return document;
+			});
 		}
 		#endregion
 
@@ -555,15 +589,15 @@ namespace ImpossibleOdds.Xml
 			Type objectType = objectToSerialize.GetType();
 			if (Attribute.GetCustomAttribute(objectType, typeof(XmlObjectAttribute), false) is not XmlObjectAttribute rootInfo)
 			{
-				throw new XmlException($"The object to serialize of type {objectType.Name} has not defined an {nameof(XmlObjectAttribute)} attribute.");
+				throw new SerializationException($"The object to serialize of type {objectType.Name} has not defined an {nameof(XmlObjectAttribute)} attribute.");
 			}
 
 			// Serialize the object and define the name of the root element.
 			XElement rootElement = Serializer.Serialize<XElement>(objectToSerialize, context);
 			if (rootElement != null)
 			{
-				rootElement.Name = !string.IsNullOrEmpty(rootInfo.RootName) ? rootInfo.RootName : objectType.Name;
-				rootElement.Add(new XAttribute(XNamespace.Xmlns + XmlSerializationDefinition.XmlSchemaPrefix, XmlSerializationDefinition.XmlSchemaURL));
+				rootElement.Name = GetRootName(objectType, rootInfo);
+				rootElement.Add(new XAttribute(XNamespace.Xmlns + XmlSerializationDefinition.XmlSchemaPrefix, XmlSerializationDefinition.XmlSchemaUrl));
 			}
 			document.Add(rootElement);
 
@@ -583,6 +617,7 @@ namespace ImpossibleOdds.Xml
 				return SerializationUtilities.GetDefaultValue(targetType);
 			}
 
+			ThrowIfRootNameDoesNotMatch(targetType, document.Root, context);
 			return Serializer.Deserialize(targetType, document.Root, context);
 		}
 
@@ -593,8 +628,35 @@ namespace ImpossibleOdds.Xml
 
 			if (document.Root != null)
 			{
+				ThrowIfRootNameDoesNotMatch(targetObject.GetType(), document.Root, context);
 				Serializer.Deserialize(targetObject, document.Root, context);
 			}
+		}
+
+		/// <summary>
+		/// The root element must carry the name that serializing would give it: the root name of the type's XmlObject attribute, or the type's name.
+		/// When the data holds type information for a sub-type, the name of that sub-type is expected instead, as it was written by an instance of it.
+		/// </summary>
+		/// <exception cref="SerializationException">The root element has a different name.</exception>
+		private static void ThrowIfRootNameDoesNotMatch(Type targetType, XElement root, in SerializationContext context)
+		{
+			Type dataType = targetType;
+			if ((context.Definition is XmlSerializationDefinition xmlDefinition) && (xmlDefinition.TypeResolutionFeature != null))
+			{
+				dataType = xmlDefinition.TypeResolutionFeature.FindTypeInSourceData(targetType, root, xmlDefinition, context);
+			}
+
+			XName expectedName = GetRootName(dataType, Attribute.GetCustomAttribute(dataType, typeof(XmlObjectAttribute), false) as XmlObjectAttribute);
+			if (root.Name != expectedName)
+			{
+				string typeDescription = (dataType == targetType) ? $"type {targetType.Name}" : $"type {dataType.Name}, as found in the type information of the data for type {targetType.Name}";
+				throw new SerializationException($"The root element of the XML data is named '{root.Name}', but '{expectedName}' is expected for {typeDescription}. The data is likely meant for a different type.");
+			}
+		}
+
+		private static string GetRootName(Type type, XmlObjectAttribute rootInfo)
+		{
+			return !string.IsNullOrEmpty(rootInfo?.RootName) ? rootInfo.RootName : type.Name;
 		}
 
 		/// <summary>
@@ -605,7 +667,7 @@ namespace ImpossibleOdds.Xml
 		{
 			rootType.ThrowIfNull(nameof(rootType));
 
-			XName typeResolutionKey = reader.definition.TypeResolutionFeature?.TypeResolutionKey ?? (XNamespace.Get(XmlTypeResolutionFeature.XmlSchemaURL) + XmlTypeResolutionFeature.XmlTypeKey);
+			XName typeResolutionKey = reader.definition.TypeResolutionFeature?.TypeResolutionKey ?? (XNamespace.Get(XmlTypeResolutionFeature.XmlSchemaUrl) + XmlTypeResolutionFeature.XmlTypeKey);
 			XDocument document = new XDocument();
 
 			while (reader.Read())
@@ -723,8 +785,8 @@ namespace ImpossibleOdds.Xml
 		/// <param name="reader">The reader, positioned on the element.</param>
 		/// <param name="targetType">The type the element will be deserialized into.</param>
 		/// <param name="typeResolutionKey">The default key under which type information is stored.</param>
-		/// <param name="entryName">For lists: the name each entry must have, or null when any name is accepted.</param>
-		private static XElement FilterElement(DeserializationState reader, Type targetType, XName typeResolutionKey, XName entryName = null)
+		/// <param name="entryNames">For (nested) lists: the name the entries must have on each level of nesting, starting with the entries of this element. Empty, or a null name, when any name is accepted.</param>
+		private static XElement FilterElement(DeserializationState reader, Type targetType, XName typeResolutionKey, ArraySegment<XName> entryNames = default)
 		{
 			if (reader.NodeType != XmlNodeType.Element)
 			{
@@ -772,13 +834,13 @@ namespace ImpossibleOdds.Xml
 					continue;
 				}
 
-				if (!schema.TryGetChildType(reader.ElementName, entryName, out Type childType, out XName childEntryName))
+				if (!schema.TryGetChildType(reader.ElementName, entryNames, out Type childType, out ArraySegment<XName> childEntryNames))
 				{
 					SkipElement(reader);
 				}
 				else if (childType != null)
 				{
-					element.Add(FilterElement(reader, childType, typeResolutionKey, childEntryName));
+					element.Add(FilterElement(reader, childType, typeResolutionKey, childEntryNames));
 				}
 				else
 				{

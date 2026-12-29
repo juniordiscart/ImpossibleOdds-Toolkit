@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text;
 using ImpossibleOdds.Json;
+using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Serialization.Processors;
 using NUnit.Framework;
 
 namespace Tests
@@ -64,21 +66,38 @@ namespace Tests
 			Assert.AreEqual(expected, Read(json));
 		}
 
-		// Integers: digits only. They must keep their exact value.
-		[TestCase("0", "0")]
-		[TestCase("-0", "0")]
-		[TestCase("7", "7")]
-		[TestCase("-7", "-7")]
-		[TestCase("2147483647", "2147483647")]
-		[TestCase("-2147483648", "-2147483648")]
-		[TestCase("2147483648", "2147483648")]
-		[TestCase("9223372036854775807", "9223372036854775807")]
-		[TestCase("-9223372036854775808", "-9223372036854775808")]
-		[TestCase("9223372036854775808", "9223372036854775808")]
-		[TestCase("18446744073709551615", "18446744073709551615")]
-		public void ReadsIntegersExactly(string json, string expected)
+		private static IEnumerable<TestCaseData> IntegerCases()
 		{
-			Assert.AreEqual($"[{expected}]", Read($"[{json}]"));
+			yield return new TestCaseData("0", 0);
+			yield return new TestCaseData("-0", 0);
+			yield return new TestCaseData("7", 7);
+			yield return new TestCaseData("-7", -7);
+			yield return new TestCaseData("2147483647", int.MaxValue);
+			yield return new TestCaseData("-2147483648", int.MinValue);
+			yield return new TestCaseData("2147483648", 2147483648L);
+			yield return new TestCaseData("-2147483649", -2147483649L);
+			yield return new TestCaseData("9223372036854775807", long.MaxValue);
+			yield return new TestCaseData("-9223372036854775808", long.MinValue);
+			yield return new TestCaseData("9223372036854775808", 9223372036854775808UL);
+			yield return new TestCaseData("18446744073709551615", ulong.MaxValue);
+
+			// Too large for any integer type: a double is the only type left that holds them.
+			yield return new TestCaseData("18446744073709551616", 18446744073709551616.0);
+			yield return new TestCaseData("-9223372036854775809", -9223372036854775809.0);
+			yield return new TestCaseData("-18446744073709551615", -18446744073709551615.0);
+			yield return new TestCaseData("18446744073709551620", 18446744073709551620.0);
+			yield return new TestCaseData("100000000000000000000000000", 1e26);
+		}
+
+		/// <summary>
+		/// Whole numbers become an int, long or ulong, whichever is the smallest to hold them, and keep their exact value.
+		/// </summary>
+		[TestCaseSource(nameof(IntegerCases))]
+		public void ReadsIntegersAsTheSmallestTypeThatHoldsThem(string json, object expected)
+		{
+			object value = ((IList)JsonProcessor.Deserialize($"[{json}]"))[0];
+			Assert.AreEqual(expected.GetType(), value?.GetType(), $"{json} should be read as a {expected.GetType().Name}.");
+			Assert.AreEqual(expected, value);
 		}
 
 		// Numbers with a fraction or exponent are floating-point, and must be read at double precision.
@@ -145,14 +164,6 @@ namespace Tests
 		}
 
 		[Test]
-		public void ReadsModeratelyDeepNesting()
-		{
-			const int depth = 200;
-			string json = new string('[', depth) + new string(']', depth);
-			Assert.AreEqual(json, Read(json));
-		}
-
-		[Test]
 		public void ReadsUpToTheMaximumDepth()
 		{
 			string json = new string('[', JsonOptions.DefaultMaxDepth) + new string(']', JsonOptions.DefaultMaxDepth);
@@ -168,14 +179,6 @@ namespace Tests
 		}
 
 		[Test]
-		public void RejectsExtremelyDeepDataWithoutCrashing()
-		{
-			// Without a limit, this overflows the stack, which can't be caught and stops the application.
-			Assert.Throws<JsonException>(() => JsonProcessor.Deserialize(new string('[', 100000)));
-			Assert.Throws<JsonException>(() => JsonProcessor.Deserialize(string.Concat(Enumerable.Repeat("[{\"\":", 50000))));
-		}
-
-		[Test]
 		public void MaximumDepthIsConfigurable()
 		{
 			JsonOptions options = new JsonOptions { MaxDepth = 3 };
@@ -184,103 +187,46 @@ namespace Tests
 			Assert.Throws<ArgumentOutOfRangeException>(() => new JsonOptions { MaxDepth = 0 });
 		}
 
-		[Test]
-		public void ReadsLargeDocuments()
-		{
-			StringBuilder json = new StringBuilder("[");
-			for (int i = 0; i < 10000; ++i)
-			{
-				json.Append(i > 0 ? "," : string.Empty).Append("{\"id\":").Append(i).Append(",\"name\":\"item ").Append(i).Append("\"}");
-			}
-
-			json.Append("]");
-			IList result = (IList)JsonProcessor.Deserialize(json.ToString());
-			Assert.AreEqual(10000, result.Count);
-			Assert.AreEqual("{\"id\":9999,\"name\":\"item 9999\"}", Describe(result[9999]));
-		}
-
-		// Malformed JSON that is currently read without an error, but loses or misreads data.
-		[TestCase("[1 true]", TestName = "RejectsMissingComma(array, literal)")]
+		// Malformed JSON that the vendored JSONTestSuite (see JsonTestSuiteTest) doesn't contain in this form.
 		[TestCase("[1 2]", TestName = "RejectsMissingComma(array, numbers)")]
-		[TestCase("[3[4]]", TestName = "RejectsMissingComma(array, nested array)")]
 		[TestCase("[\"a\" \"b\"]", TestName = "RejectsMissingComma(array, strings)")]
 		[TestCase("{\"a\":1 \"b\":2}", TestName = "RejectsMissingComma(object)")]
-		[TestCase("{\"a\":\"a\" 123}", TestName = "RejectsGarbageAfterValue(object)")]
-		[TestCase("[1:2]", TestName = "RejectsColonInArray(numbers)")]
-		[TestCase("[\"\": 1]", TestName = "RejectsColonInArray(string)")]
 		[TestCase("{\"a\" 1}", TestName = "RejectsMissingColon")]
 		[TestCase("{\"a\" x : 1}", TestName = "RejectsGarbageBeforeColon")]
 		[TestCase("{\"a\":1, x \"b\":2}", TestName = "RejectsGarbageBeforeKey")]
 		[TestCase("[{\"a\":1,},\"x\"]", TestName = "RejectsTrailingCommaInObject")]
-		[TestCase("[1 000.0]", TestName = "RejectsNumberWithSpace")]
-		[TestCase("[0x42]", TestName = "RejectsHexNumber")]
-		[TestCase("[-1x]", TestName = "RejectsNumberWithGarbage(integer)")]
-		[TestCase("[1.2a-3]", TestName = "RejectsNumberWithGarbage(fraction)")]
-		[TestCase("[-123.123foo]", TestName = "RejectsNumberWithGarbage(word)")]
 		[TestCase("[truex]", TestName = "RejectsLiteralWithGarbage")]
-		[TestCase("{1:1}", TestName = "RejectsNonStringKey(number)")]
 		[TestCase("{null:null}", TestName = "RejectsNonStringKey(null)")]
-		[TestCase("{'a':0}", TestName = "RejectsNonStringKey(single quotes)")]
-		[TestCase("{key: 'value'}", TestName = "RejectsNonStringKey(bare word)")]
-		[TestCase("[", TestName = "RejectsTruncated(open array)")]
-		[TestCase("{", TestName = "RejectsTruncated(open object)")]
-		[TestCase("[1,", TestName = "RejectsTruncated(array after comma)")]
-		[TestCase("[\"a\",\n4\n,1,", TestName = "RejectsTruncated(array after items)")]
-		[TestCase("[1", TestName = "RejectsTruncated(array after value)")]
 		[TestCase("{\"a\":1", TestName = "RejectsTruncated(object after value)")]
 		[TestCase("{\"a\":1,", TestName = "RejectsTruncated(object after comma)")]
-		[TestCase("{\"a\":", TestName = "RejectsTruncated(object after colon)")]
-		[TestCase("{\"a\"", TestName = "RejectsTruncated(object after key)")]
 		[TestCase("\"abc", TestName = "RejectsTruncated(string)")]
-		[TestCase("tru", TestName = "RejectsTruncated(literal)")]
-		[TestCase("-", TestName = "RejectsInvalidNumber(minus)")]
 		[TestCase("01", TestName = "RejectsInvalidNumber(leading zero)")]
-		[TestCase("1.", TestName = "RejectsInvalidNumber(no fraction digits)")]
 		[TestCase(".5", TestName = "RejectsInvalidNumber(no integer digits)")]
-		[TestCase("+1", TestName = "RejectsInvalidNumber(plus)")]
 		[TestCase("1e", TestName = "RejectsInvalidNumber(no exponent digits)")]
-		[TestCase("[,1]", TestName = "RejectsLeadingComma")]
-		[TestCase("[1,,2]", TestName = "RejectsDoubleComma")]
 		[TestCase("{\"a\":}", TestName = "RejectsMissingValue")]
-		[TestCase("\"\\uqqqq\"", TestName = "RejectsInvalidEscape(unicode letters)")]
-		[TestCase("\"\\u00A\"", TestName = "RejectsInvalidEscape(unicode too short)")]
-		[TestCase("\"\\UA66D\"", TestName = "RejectsInvalidEscape(capital U)")]
 		public void RejectsMalformedJson(string json)
 		{
 			Assert.Throws<JsonException>(() => JsonProcessor.Deserialize(json));
 		}
 
-		// Extensions to JSON that lose no data, but aren't valid JSON either. The reader is strict, so these are rejected too.
-		[TestCase("", TestName = "RejectsExtension(empty input)")]
+		// Extensions to JSON that lose no data, but aren't valid JSON either, and that the vendored JSONTestSuite doesn't contain in this form.
+		// The reader is strict, so these are rejected too.
 		[TestCase(" \t\r\n", TestName = "RejectsExtension(only whitespace)")]
-		[TestCase("[1]x", TestName = "RejectsExtension(content after the value)")]
-		[TestCase("[1]]", TestName = "RejectsExtension(extra closing bracket)")]
-		[TestCase("{}}", TestName = "RejectsExtension(extra closing brace)")]
-		[TestCase("[][]", TestName = "RejectsExtension(two values)")]
 		[TestCase("1 2", TestName = "RejectsExtension(two numbers)")]
-		[TestCase("{\"a\":\"b\"}/**/", TestName = "RejectsExtension(block comment)")]
-		[TestCase("{\"a\":\"b\"}//", TestName = "RejectsExtension(line comment)")]
-		[TestCase("[1,]", TestName = "RejectsExtension(trailing comma in array)")]
-		[TestCase("{\"a\":1,}", TestName = "RejectsExtension(trailing comma in object)")]
-		[TestCase("{\"a\":\"b\",,\"c\":\"d\"}", TestName = "RejectsExtension(double comma in object)")]
-		[TestCase("[\"a\u0000a\"]", TestName = "RejectsExtension(raw control character in string)")]
-		[TestCase("[\"new\nline\"]", TestName = "RejectsExtension(raw newline in string)")]
-		[TestCase("[\"\t\"]", TestName = "RejectsExtension(raw tab in string)")]
-		[TestCase("[\"\\a\"]", TestName = "RejectsExtension(escape a)")]
 		[TestCase("[\"\\x41\"]", TestName = "RejectsExtension(escape x)")]
 		[TestCase("[\"\\'\"]", TestName = "RejectsExtension(escape single quote)")]
 		[TestCase("[\"\\0\"]", TestName = "RejectsExtension(escape zero)")]
 		[TestCase("[\u000B1]", TestName = "RejectsExtension(vertical tab as whitespace)")]
-		[TestCase("[\u000C]", TestName = "RejectsExtension(form feed as whitespace)")]
 		[TestCase("[\u00A01]", TestName = "RejectsExtension(no-break space as whitespace)")]
 		[TestCase("\uFEFF[]", TestName = "RejectsExtension(byte order mark in the text)")]
-		[TestCase("[NaN]", TestName = "RejectsExtension(NaN)")]
-		[TestCase("[Infinity]", TestName = "RejectsExtension(Infinity)")]
 		public void RejectsExtensionsToJson(string json)
 		{
 			Assert.Throws<JsonException>(() => JsonProcessor.Deserialize(json));
 		}
 
+		/// <summary>
+		/// Valid JSON numbers, but outside the range of a double: a format limit, rather than a value silently becoming infinite.
+		/// </summary>
 		[TestCase("[1e400]", TestName = "RejectsOutOfRangeNumber(positive)")]
 		[TestCase("[-1e400]", TestName = "RejectsOutOfRangeNumber(negative)")]
 		public void RejectsNumbersOutsideTheDoubleRange(string json)
@@ -289,17 +235,46 @@ namespace Tests
 		}
 
 		[Test]
-		public void ReadsIntegersBeyondUlongAsDoubles()
+		public void ReadsObjectsAsDictionariesAndArraysAsLists()
 		{
-			object value = ((IList)JsonProcessor.Deserialize("[18446744073709551616]"))[0];
-			Assert.IsInstanceOf<double>(value);
-			Assert.AreEqual(18446744073709551616.0, (double)value);
+			object result = JsonProcessor.Deserialize("{\"a\":[{}]}");
+
+			Assert.IsInstanceOf<Dictionary<string, object>>(result);
+			object array = ((IDictionary)result)["a"];
+			Assert.IsInstanceOf<List<object>>(array);
+			Assert.IsInstanceOf<Dictionary<string, object>>(((IList)array)[0]);
 		}
 
 		[Test]
-		public void RejectsDuplicateKeys()
+		public void ReadsObjectsAndArraysWithTheConfigurationsOfTheDefinition()
 		{
-			Assert.Throws<JsonException>(() => JsonProcessor.Deserialize("{\"a\":1,\"a\":2}"));
+			JsonOptions options = new JsonOptions { SerializationDefinition = new DefinitionWithOwnConfigurations() };
+			object result = JsonProcessor.Deserialize("{\"b\":[1,{}],\"a\":true}", options);
+
+			Assert.IsInstanceOf<SortedList<string, object>>(result);
+			CollectionAssert.AreEqual(new[] { "a", "b" }, ((IDictionary)result).Keys, "The lookup of the definition, which sorts its keys, is used.");
+
+			IList array = (IList)((IDictionary)result)["b"];
+			Assert.IsInstanceOf<ArrayList>(array);
+			Assert.IsInstanceOf<SortedList<string, object>>(array[1]);
+		}
+
+		/// <summary>
+		/// The JSON definition, with lookup and sequence configurations that create other data structures than the JSON ones.
+		/// </summary>
+		private class DefinitionWithOwnConfigurations : ISerializationDefinition, ISerializationConfigurationProvider
+		{
+			private readonly JsonSerializationDefinition inner = new JsonSerializationDefinition();
+
+			public IReadOnlyList<ISerializationProcessor> SerializationProcessors => inner.SerializationProcessors;
+			public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors => inner.DeserializationProcessors;
+			public HashSet<Type> SupportedTypes => inner.SupportedTypes;
+
+			public ILookupSerializationConfiguration LookupConfiguration { get; } =
+				new LookupSerializationConfiguration<JsonObjectAttribute, JsonFieldAttribute>(capacity => new SortedList<string, object>(capacity));
+
+			public ISequenceSerializationConfiguration SequenceConfiguration { get; } =
+				new SequenceSerializationConfiguration<JsonArrayAttribute, JsonIndexAttribute>(capacity => new ArrayList(capacity));
 		}
 	}
 }

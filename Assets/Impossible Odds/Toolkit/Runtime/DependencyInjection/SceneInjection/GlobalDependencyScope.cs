@@ -15,12 +15,19 @@ namespace ImpossibleOdds.DependencyInjection
 	public class GlobalDependencyScope : IDependencyScope
 	{
 		#region Static
+		private static readonly object InitializationLock = new object();
 		private static GlobalDependencyScope globalScope = null;
 
 		/// <summary>
-		/// The global dependency scope.
+		/// The global dependency scope. It is created when accessed for the first time, if it doesn't exist yet.
+		/// By default, it is created before the first scene is loaded, unless automatic initialization is disabled in the project settings.
 		/// </summary>
-		public static IDependencyScope GlobalScope => globalScope;
+		public static IDependencyScope GlobalScope => Initialize();
+
+		/// <summary>
+		/// Does the global dependency scope exist already? Checking this doesn't create it.
+		/// </summary>
+		public static bool Exists => globalScope != null;
 
 		/// <summary>
 		/// Defines whether the global scope should inject its resources when a scene has been loaded.
@@ -32,10 +39,48 @@ namespace ImpossibleOdds.DependencyInjection
 			= true;
 #endif
 
-		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-		private static void Initialize()
+		/// <summary>
+		/// Creates the global dependency scope, if it doesn't exist yet.
+		/// Call this to control when the global scope is created, when its automatic initialization is disabled in the project settings.
+		/// </summary>
+		/// <returns>The global dependency scope.</returns>
+		public static IDependencyScope Initialize()
 		{
-			globalScope = new GlobalDependencyScope();
+			if (globalScope != null)
+			{
+				return globalScope;
+			}
+
+			lock (InitializationLock)
+			{
+				if (globalScope == null)
+				{
+					globalScope = new GlobalDependencyScope();
+				}
+
+				return globalScope;
+			}
+		}
+
+#if !IMPOSSIBLE_ODDS_DEPENDENCY_INJECTION_DISABLE_GLOBAL_SCOPE_INITIALIZATION
+		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+		private static void InitializeBeforeSceneLoad()
+		{
+			Initialize();
+		}
+#endif
+
+		/// <summary>
+		/// Starts every Play Mode session without a global scope, also when domain reloading is disabled.
+		/// </summary>
+		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+		private static void ResetGlobalScope()
+		{
+			if (globalScope != null)
+			{
+				SceneManager.sceneLoaded -= globalScope.OnSceneLoaded;
+				globalScope = null;
+			}
 		}
 		#endregion
 

@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using ImpossibleOdds.Serialization.Processors;
 
 namespace ImpossibleOdds.Serialization
@@ -17,7 +19,14 @@ namespace ImpossibleOdds.Serialization
 			ThrowIfInvalid(context, nameof(context));
 
 			SerializationContext nested = context.Enter();
-			return SerializeCore(objectToSerialize, nested);
+			try
+			{
+				return SerializeCore(objectToSerialize, nested);
+			}
+			catch (Exception e) when (IsUnexpected(e))
+			{
+				throw new SerializationException($"Failed to process value of type {objectToSerialize?.GetType().Name ?? "null"}: {e.GetType().Name}: {e.Message}", e);
+			}
 		}
 
 		private static object SerializeCore(object objectToSerialize, in SerializationContext context)
@@ -83,15 +92,22 @@ namespace ImpossibleOdds.Serialization
 		public static object Deserialize(Type targetType, object dataToDeserialize, in SerializationContext context)
 		{
 			ThrowIfInvalid(context, nameof(context));
+			targetType.ThrowIfNull(nameof(targetType));
 
 			SerializationContext nested = context.Enter();
-			return DeserializeCore(targetType, dataToDeserialize, nested);
+			try
+			{
+				return DeserializeCore(targetType, dataToDeserialize, nested);
+			}
+			catch (Exception e) when (IsUnexpected(e))
+			{
+				throw new SerializationException($"Failed to deserialize a source value to target type {targetType.Name}: {e.GetType().Name}: {e.Message}", e);
+			}
 		}
 
 		private static object DeserializeCore(Type targetType, object dataToDeserialize, in SerializationContext context)
 		{
 			ISerializationDefinition deserializationDefinition = context.Definition;
-			targetType.ThrowIfNull(nameof(targetType));
 
 			// A nullable value type that has a value is deserialized as its underlying type. The boxed result can be assigned to the nullable type directly.
 			// Without a value, the nullable type itself is kept, so that it resolves to null.
@@ -110,7 +126,7 @@ namespace ImpossibleOdds.Serialization
 				return result;
 			}
 
-			throw new SerializationException($"Failed to deserialize a source value to target type {targetType.Name}.");
+			throw new SerializationException($"Failed to deserialize a source value to target type {targetType.Name}.{GetUnsupportedTargetHint(targetType)}");
 		}
 
 		/// <summary>
@@ -122,15 +138,22 @@ namespace ImpossibleOdds.Serialization
 		public static void Deserialize(object deserializationTarget, object dataToDeserialize, in SerializationContext context)
 		{
 			ThrowIfInvalid(context, nameof(context));
+			deserializationTarget.ThrowIfNull(nameof(deserializationTarget));
 
 			SerializationContext nested = context.Enter();
-			DeserializeCore(deserializationTarget, dataToDeserialize, nested);
+			try
+			{
+				DeserializeCore(deserializationTarget, dataToDeserialize, nested);
+			}
+			catch (Exception e) when (IsUnexpected(e))
+			{
+				throw new SerializationException($"Failed to deserialize a source value to a target instance of type {deserializationTarget.GetType().Name}: {e.GetType().Name}: {e.Message}", e);
+			}
 		}
 
 		private static void DeserializeCore(object deserializationTarget, object dataToDeserialize, in SerializationContext context)
 		{
 			ISerializationDefinition deserializationDefinition = context.Definition;
-			deserializationTarget.ThrowIfNull(nameof(deserializationTarget));
 
 			if (deserializationDefinition.DeserializationProcessors == null)
 			{
@@ -143,6 +166,34 @@ namespace ImpossibleOdds.Serialization
 			}
 
 			throw new SerializationException($"Failed to deserialize a source value to a target instance of type {deserializationTarget.GetType().Name}.");
+		}
+
+		/// <summary>
+		/// A hint at why no processor accepted the target type, for the types that commonly cause it.
+		/// </summary>
+		private static string GetUnsupportedTargetHint(Type targetType)
+		{
+			if (targetType.IsInterface || targetType.IsAbstract)
+			{
+				return $" No processor knows which type to create for the {(targetType.IsInterface ? "interface" : "abstract type")}.";
+			}
+
+			bool isCollection = typeof(IList).IsAssignableFrom(targetType) || typeof(IDictionary).IsAssignableFrom(targetType);
+			if (isCollection && !targetType.IsArray && !targetType.IsValueType && (targetType.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null) == null))
+			{
+				return " The collection type has no parameterless constructor to create it with.";
+			}
+
+			return string.Empty;
+		}
+
+		/// <summary>
+		/// An exception that a processor lets out, other than one of this toolkit, e.g. a JsonException for text that JSON can't represent, or a cancellation.
+		/// Such an exception is wrapped in a SerializationException, so that only exceptions of this toolkit come out of the serializer.
+		/// </summary>
+		private static bool IsUnexpected(Exception e)
+		{
+			return (e is not ImpossibleOddsException) && (e is not OperationCanceledException);
 		}
 
 		private static void ThrowIfInvalid(in SerializationContext context, string argumentName)

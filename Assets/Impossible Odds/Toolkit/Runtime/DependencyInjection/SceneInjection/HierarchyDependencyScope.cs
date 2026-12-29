@@ -20,7 +20,7 @@ namespace ImpossibleOdds.DependencyInjection
 
 		public override void Inject()
 		{
-			if (string.IsNullOrEmpty(injectionId))
+			if (string.IsNullOrWhiteSpace(injectionId))
 			{
 				gameObject.Inject(DependencyContainer, true);
 			}

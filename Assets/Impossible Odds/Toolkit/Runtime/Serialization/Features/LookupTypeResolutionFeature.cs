@@ -66,7 +66,7 @@ namespace ImpossibleOdds.Serialization
 
                 // Process the key
                 object processedKey = typeResolutionParameter.KeyOverride ?? TypeResolutionKey;
-                processedKey = sourceCollectionInfo.PostProcessKey(Serializer.Serialize(processedKey, context), context.Definition.FormatProvider);
+                processedKey = sourceCollectionInfo.PostProcessKey(Serializer.Serialize(processedKey, context));
 
                 // Check that the key exists in the source data.
                 if (!sourceData.Contains(processedKey) || (sourceData[processedKey] == null))
@@ -76,7 +76,7 @@ namespace ImpossibleOdds.Serialization
 
                 // Process the value on the attribute and try to match it with the entry in the source data.
                 object processedValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
-                processedValue = sourceCollectionInfo.PostProcessValue(Serializer.Serialize(processedValue, context), context.Definition.FormatProvider);
+                processedValue = sourceCollectionInfo.PostProcessValue(Serializer.Serialize(processedValue, context));
 
                 if (!Equals(sourceData[processedKey], processedValue))
                 {
@@ -133,7 +133,7 @@ namespace ImpossibleOdds.Serialization
 
                 object typeValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
                 typeValue = Serializer.Serialize(typeValue, context);
-                SerializationUtilities.InsertInLookup(serializedData, collectionInfo, typeKey, typeValue, context.Definition.FormatProvider);
+                SerializationUtilities.InsertInLookup(serializedData, collectionInfo, typeKey, typeValue);
                 insertedTypeInfo[typeKey] = typeResolutionParameter.Target;
             }
         }

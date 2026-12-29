@@ -20,6 +20,13 @@ namespace ImpossibleOdds.Xml.Processors
         public bool SupportsRequiredValues => RequiredValueFeature != null;
         public IParallelProcessingFeature ParallelProcessingFeature { get; set; }
         public IRequiredValueFeature RequiredValueFeature { get; set; }
+
+        /// <summary>
+        /// Decides whether members with a null value are written as a nil element or left out. Without it, null values are written.
+        /// Members written as an XML attribute are always left out, as an attribute can't represent a null value.
+        /// </summary>
+        public INullValueHandlingFeature NullValueHandlingFeature { get; set; }
+
         public IXmlTypeResolutionFeature TypeResolutionFeature { get; }
 
         public XmlCustomObjectProcessor(IXmlTypeResolutionFeature typeResolutionFeature)
@@ -31,55 +38,76 @@ namespace ImpossibleOdds.Xml.Processors
         /// <inheritdoc />
         public override bool TrySerialize(object objectToSerialize, in SerializationContext context, out object result)
         {
-            if (!CanSerialize(objectToSerialize, context.Definition))
+            try
             {
-                result = null;
-                return false;
-            }
+                if (!CanSerialize(objectToSerialize, context.Definition))
+                {
+                    result = null;
+                    return false;
+                }
 
-            result = Serialize(objectToSerialize, context);
-            return true;
+                result = Serialize(objectToSerialize, context);
+                return true;
+            }
+            catch (System.Xml.XmlException e)
+            {
+                throw XmlUtilities.InvalidName(e);
+            }
         }
 
         /// <inheritdoc />
         public override bool TryDeserialize(Type targetType, object dataToDeserialize, in SerializationContext context, out object result)
         {
-            // The instance type is resolved once, both to check whether this processor accepts the data and to create the instance.
-            if (!TryResolveInstanceType(targetType, dataToDeserialize, context, out Type instanceType))
+            try
             {
-                result = null;
-                return false;
-            }
+                // The instance type is resolved once, both to check whether this processor accepts the data and to create the instance.
+                if (!TryResolveInstanceType(targetType, dataToDeserialize, context, out Type instanceType))
+                {
+                    result = null;
+                    return false;
+                }
 
-            // Without data, the nullable target type resolves to null.
-            if (dataToDeserialize == null)
-            {
-                result = null;
+                // Without data, the nullable target type resolves to null.
+                if (dataToDeserialize == null)
+                {
+                    result = null;
+                    return true;
+                }
+
+                object targetInstance = SerializationUtilities.CreateInstance(instanceType);
+                DeserializeInto(targetInstance, (XElement)dataToDeserialize, context);
+                result = targetInstance;
                 return true;
             }
-
-            object targetInstance = SerializationUtilities.CreateInstance(instanceType);
-            DeserializeInto(targetInstance, (XElement)dataToDeserialize, context);
-            result = targetInstance;
-            return true;
+            catch (System.Xml.XmlException e)
+            {
+                throw XmlUtilities.InvalidName(e);
+            }
         }
 
         /// <inheritdoc />
         public bool TryDeserialize(object deserializationTarget, object dataToDeserialize, in SerializationContext context)
         {
-            // Resolved with the context of the call, rather than through the hook, which starts from a context of its own.
-            if ((deserializationTarget == null) || !TryResolveInstanceType(deserializationTarget.GetType(), dataToDeserialize, context, out _))
+            try
             {
-                return false;
-            }
+                // Resolved with the context of the call, rather than through the hook, which starts from a context of its own.
+                if ((deserializationTarget == null) || !TryResolveInstanceType(deserializationTarget.GetType(), dataToDeserialize, context, out _))
+                {
+                    return false;
+                }
 
-            // If the source value is null, then there is little to do.
-            if (dataToDeserialize != null)
+                // If the source value is null, then there is little to do.
+                if (dataToDeserialize != null)
+                {
+                    DeserializeInto(deserializationTarget, (XElement)dataToDeserialize, context);
+                }
+
+                return true;
+            }
+            catch (System.Xml.XmlException e)
             {
-                DeserializeInto(deserializationTarget, (XElement)dataToDeserialize, context);
+                throw XmlUtilities.InvalidName(e);
             }
-
-            return true;
         }
 
         /// <inheritdoc />
@@ -203,6 +231,10 @@ namespace ImpossibleOdds.Xml.Processors
         private XObject SerializeMember(object source, ISerializableMember sourceMember, in SerializationContext context)
         {
             object value = sourceMember.GetValue(source);
+            if (value == null)
+            {
+                return SerializeNullMember(source.GetType(), sourceMember);
+            }
 
             return sourceMember.Attribute switch
             {
@@ -214,11 +246,28 @@ namespace ImpossibleOdds.Xml.Processors
             };
         }
 
+        /// <summary>
+        /// A member with a null value is written as a nil element, so that it can be told apart from an empty value, or left out, as the null value handling decides.
+        /// </summary>
+        private XElement SerializeNullMember(Type sourceType, ISerializableMember sourceMember)
+        {
+            if (sourceMember.Attribute is XmlAttributeAttribute)
+            {
+                XmlUtilities.ThrowIfRequiredAttributeIsNull(sourceType, sourceMember, RequiredValueFeature);
+                return null;
+            }
+
+            return
+                ShouldWriteNullMember(sourceType, sourceMember, RequiredValueFeature, NullValueHandlingFeature) ?
+                    XmlUtilities.CreateNilElement(GetElementKey((AbstractXmlMemberAttribute)sourceMember.Attribute, sourceMember.Member)) :
+                    null;
+        }
+
         private XElement SerializeValue(object fieldValue, MemberInfo memberInfo, XmlElementAttribute elementAttribute, in SerializationContext context)
         {
             fieldValue = Serializer.Serialize(fieldValue, context);
 
-            // Null values are marked as such, so that they can be told apart from empty values.
+            // A value that is serialized to null is marked as such, so that it can be told apart from an empty value.
             if (fieldValue == null)
             {
                 return XmlUtilities.CreateNilElement(GetElementKey(elementAttribute, memberInfo));
@@ -235,43 +284,24 @@ namespace ImpossibleOdds.Xml.Processors
 
         private XAttribute SerializeValue(object fieldValue, MemberInfo memberInfo, XmlAttributeAttribute attributeAttribute, in SerializationContext context)
         {
-            // A null value is left out, which leaves the member untouched when deserializing.
-            if (fieldValue == null)
-            {
-                return null;
-            }
-
             return new XAttribute(GetElementKey(attributeAttribute, memberInfo), Serializer.Serialize(fieldValue, context.WithDefinition(GetXmlDefinition(context).AttributeSerializationDefinition)));
         }
 
         private XElement SerializeValue(object fieldValue, MemberInfo memberInfo, XmlListElementAttribute listElementAttribute, in SerializationContext context)
         {
-            // A null value is left out, which leaves the member untouched when deserializing.
-            // An empty element would deserialize as an empty list instead of null.
-            if (fieldValue == null)
-            {
-                return null;
-            }
-
-            if (fieldValue is not IList)
+            if (fieldValue is not IList list)
             {
                 throw new XmlException($"The value of member {memberInfo.Name} of type {memberInfo.DeclaringType?.Name} is requested to be serialized as a list, but does not implement the {nameof(IList)} interface.");
             }
 
-            fieldValue = Serializer.Serialize(fieldValue, context);
-
             // If the serialized field is not an XML element, then we can't continue.
-            if (!(fieldValue is XElement xmlElement))
+            if (!(Serializer.Serialize(list, context) is XElement xmlElement))
             {
                 throw new XmlException($"The serialized result of member {memberInfo.Name} of type {memberInfo.DeclaringType?.Name} did not return a valid {nameof(XElement)} result.");
             }
 
             xmlElement.Name = GetElementKey(listElementAttribute, memberInfo);
-            foreach (XElement childElement in xmlElement.Elements())
-            {
-                childElement.Name = listElementAttribute.EntryName;
-            }
-
+            XmlUtilities.NameListEntries(xmlElement, list, listElementAttribute.EntryNamePath);
             return xmlElement;
         }
 
@@ -348,11 +378,15 @@ namespace ImpossibleOdds.Xml.Processors
 
             if (SupportsRequiredValues && !RequiredValueFeature.IsValueValid(typeMap.Type, targetMember, null))
             {
-                throw new XmlException($"The member '{targetMember.Member.Name}' is marked as required on type {targetMember.Member.DeclaringType?.Name} but the value is null in the source.");
+                throw new SerializationException($"The member '{targetMember.Member.Name}' is marked as required on type {targetMember.Member.DeclaringType?.Name} but the value is null in the source.");
             }
 
-            Type memberType = targetMember.MemberType;
-            return memberType.IsValueType ? Activator.CreateInstance(memberType, true) : null;
+            if (!SerializationUtilities.IsNullableType(targetMember.MemberType))
+            {
+                throw new SerializationException(GetNullNotAllowedMessage(targetMember));
+            }
+
+            return null;
         }
 
         private object DeserializeValue(XElement source, ISerializableMember memberInfo, XmlAttributeAttribute attributeInfo, ISerializationReflectionMap typeMap, in SerializationContext context)
@@ -371,7 +405,8 @@ namespace ImpossibleOdds.Xml.Processors
             XElement childElement = source.Element(GetElementKey(elementInfo, memberInfo.Member));
             if (childElement != null)
             {
-                return Serializer.Deserialize(memberInfo.MemberType, XmlUtilities.GetDeserializableValue(childElement, memberInfo.MemberType), context);
+                // A nil element is checked by the caller rather than by the deserializer, so that the error names the member.
+                return XmlUtilities.IsNil(childElement) ? null : Serializer.Deserialize(memberInfo.MemberType, XmlUtilities.GetDeserializableValue(childElement, memberInfo.MemberType), context);
             }
 
             return HandleMissingMember(memberInfo, typeMap);
@@ -379,9 +414,10 @@ namespace ImpossibleOdds.Xml.Processors
 
         private object DeserializeValue(XElement source, ISerializableMember memberInfo, XmlListElementAttribute listElementInfo, ISerializationReflectionMap typeMap, in SerializationContext context)
         {
-            if (!typeof(IList).IsAssignableFrom(memberInfo.MemberType))
+            // A list interface such as IList<T> is accepted as well: a list is created for it.
+            if (!typeof(IList).IsAssignableFrom(memberInfo.MemberType) && !SerializationUtilities.TryGetSequenceInstanceType(memberInfo.MemberType, out _))
             {
-                throw new XmlException($"Member {memberInfo.Member.Name} of type {memberInfo.Member.DeclaringType?.Name} is marked as an XML List, but does not implement any {nameof(IList)} interface to receive these values.");
+                throw new XmlException($"Member {memberInfo.Member.Name} of type {memberInfo.Member.DeclaringType?.Name} is marked as an XML List, but is neither a list nor a list interface to receive these values.");
             }
 
             XElement childElement = source.Element(GetElementKey(listElementInfo, memberInfo.Member));
@@ -401,6 +437,11 @@ namespace ImpossibleOdds.Xml.Processors
                 return HandleMissingMember(memberInfo, typeMap);
             }
 
+            if (XmlUtilities.IsNil(childElement))
+            {
+                return null;
+            }
+
             // Find the first CDATA node in the child elements. Formatted XML documents may contain whitespace elements before the CDATA section is actually reached.
             foreach (XNode node in childElement.Nodes())
             {
@@ -410,7 +451,8 @@ namespace ImpossibleOdds.Xml.Processors
                 }
             }
 
-            return SerializationUtilities.GetDefaultValue(memberInfo.MemberType);
+            // An element without a CDATA section holds no value.
+            return null;
         }
 
         /// <summary>
@@ -421,7 +463,7 @@ namespace ImpossibleOdds.Xml.Processors
         {
             if (SupportsRequiredValues && typeMap.IsMemberRequired(memberInfo.Member, RequiredValueFeature.RequiredValueAttribute))
             {
-                throw new XmlException($"The member '{memberInfo.Member.Name}' is marked as required on type {memberInfo.Member.DeclaringType?.Name} but is not present in the source.");
+                throw new SerializationException($"The member '{memberInfo.Member.Name}' is marked as required on type {memberInfo.Member.DeclaringType?.Name} but is not present in the source.");
             }
 
             return NotPresent;

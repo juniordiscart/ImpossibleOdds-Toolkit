@@ -1,4 +1,5 @@
-﻿using ImpossibleOdds.Weblink;
+﻿using System;
+using ImpossibleOdds.Weblink;
 
 namespace ImpossibleOdds.Photon.WebRpc
 {
@@ -20,8 +21,20 @@ namespace ImpossibleOdds.Photon.WebRpc
 		/// </summary>
 		public string DebugMessage { get; private set; }
 
+		/// <summary>
+		/// The result code returned by the web service, available once a response is received.
+		/// 0 means OK, -1 means the web service didn't return a result code. Other values are defined by the web service.
+		/// </summary>
+		public int ResultCode { get; private set; } = -1;
+
+		/// <summary>
+		/// The exception thrown while processing the response, if any. The call is considered failed in that case,
+		/// and the response is null.
+		/// </summary>
+		public Exception ProcessingException { get; private set; }
+
 		/// <inheritdoc />
-		public bool IsDone => (Response != null) || IsStopped || IsTimedOut;
+		public bool IsDone => (Response != null) || IsStopped || IsTimedOut || (ProcessingException != null);
 
 		/// <inheritdoc />
 		public bool IsStopped { get; private set; }
@@ -61,16 +74,36 @@ namespace ImpossibleOdds.Photon.WebRpc
 		{ }
 
 		/// <summary>
-		/// Set the returned response and its debug message.
+		/// Set the returned response, its debug message and result code.
 		/// </summary>
 		/// <param name="response">The processed response.</param>
 		/// <param name="debugMessage">The debug message attached by the server.</param>
-		public void SetResponse(IWebRpcResponse response, string debugMessage = null)
+		/// <param name="resultCode">The result code returned by the web service.</param>
+		internal void SetResponse(IWebRpcResponse response, string debugMessage, int resultCode)
 		{
 			response.ThrowIfNull(nameof(response));
 
 			Response = response;
 			DebugMessage = debugMessage;
+			ResultCode = resultCode;
+		}
+
+		/// <summary>
+		/// Marks the handle as failed, because its response could not be processed.
+		/// </summary>
+		/// <param name="exception">The exception thrown while processing the response.</param>
+		/// <param name="debugMessage">The debug message attached by the server.</param>
+		/// <param name="resultCode">The result code returned by the web service.</param>
+		internal void MarkProcessingFailed(Exception exception, string debugMessage, int resultCode)
+		{
+			exception.ThrowIfNull(nameof(exception));
+
+			if (!IsDone)
+			{
+				ProcessingException = exception;
+				DebugMessage = debugMessage;
+				ResultCode = resultCode;
+			}
 		}
 
 		/// <summary>

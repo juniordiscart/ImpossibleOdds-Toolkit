@@ -7,7 +7,7 @@ namespace ImpossibleOdds.Xml
 {
     public class XmlTypeResolutionFeature : IXmlTypeResolutionFeature
     {
-        public const string XmlSchemaURL = "http://www.w3.org/2001/XMLSchema-instance";
+        public const string XmlSchemaUrl = "http://www.w3.org/2001/XMLSchema-instance";
         public const string XmlSchemaPrefix = "xsi";
         public const string XmlTypeKey = "type";
 
@@ -15,7 +15,7 @@ namespace ImpossibleOdds.Xml
         public Type TypeResolutionAttribute => typeof(XmlTypeAttribute);
 
         /// <inheritdoc />
-        public XName TypeResolutionKey => XNamespace.Get(XmlSchemaURL) + XmlTypeKey;
+        public XName TypeResolutionKey => XNamespace.Get(XmlSchemaUrl) + XmlTypeKey;
 
         /// <inheritdoc />
         public Type FindTypeInSourceData(Type baseType, XElement sourceData, IXmlSerializationDefinition definition, in SerializationContext context)
@@ -57,7 +57,7 @@ namespace ImpossibleOdds.Xml
 
                 // Compare the values.
                 object typeParameterValue = typeResolutionParameter.Value ?? typeResolutionParameter.Target.Name;
-                string processedValue = SerializationUtilities.PostProcessValue<string>(Serializer.Serialize(typeParameterValue, context), context.Definition.FormatProvider);
+                string processedValue = SerializationUtilities.PostProcessValue<string>(Serializer.Serialize(typeParameterValue, context));
                 if (!Equals(sourceTypeValue, processedValue))
                 {
                     continue;
@@ -125,7 +125,7 @@ namespace ImpossibleOdds.Xml
                 else
                 {
                     typeValue = Serializer.Serialize(typeValue, context.WithDefinition(definition.AttributeSerializationDefinition));
-                    typeValue = SerializationUtilities.PostProcessValue<string>(typeValue, definition.AttributeSerializationDefinition.FormatProvider);
+                    typeValue = SerializationUtilities.PostProcessValue<string>(typeValue);
                     serializedData.SetAttributeValue(typeKey, typeValue);
                 }
             }

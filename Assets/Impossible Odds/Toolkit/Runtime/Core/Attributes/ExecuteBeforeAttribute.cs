@@ -11,6 +11,10 @@ namespace ImpossibleOdds
 	{
 		public Type[] ExecuteBefore { get; }
 
+		/// <summary>
+		/// The targets are checked when the execution order is applied in the editor: a target that isn't a MonoBehaviour, or the script itself,
+		/// is ignored with a warning, while the other targets still apply.
+		/// </summary>
 		public ExecuteBeforeAttribute(params Type[] executeBefore)
 		{
 			executeBefore.ThrowIfNull(nameof(executeBefore));
@@ -19,11 +23,6 @@ namespace ImpossibleOdds
 				if (type == null)
 				{
 					throw new ArgumentNullException(nameof(executeBefore), "One of the types is null.");
-				}
-
-				if (!typeof(MonoBehaviour).IsAssignableFrom(type))
-				{
-					throw new ImpossibleOddsException($"The type '{type.Name}' does not derive from {nameof(MonoBehaviour)}.");
 				}
 			}
 

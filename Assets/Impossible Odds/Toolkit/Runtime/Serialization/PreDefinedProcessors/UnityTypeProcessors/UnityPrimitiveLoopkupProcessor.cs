@@ -40,8 +40,24 @@ namespace ImpossibleOdds.Serialization.Processors
 				return false;
 			}
 
-			result = Deserialize((IDictionary)dataToDeserialize);
+			IDictionary lookupData = (IDictionary)dataToDeserialize;
+			ThrowIfComponentIsNull(lookupData);
+			result = Deserialize(lookupData);
 			return true;
+		}
+
+		/// <summary>
+		/// Like any other value type, a component can't hold a null value, and isn't silently replaced by 0.
+		/// </summary>
+		private void ThrowIfComponentIsNull(IDictionary lookupData)
+		{
+			foreach (string key in Keys)
+			{
+				if (lookupData[key] == null)
+				{
+					throw new SerializationException($"A value of type {typeof(TPrimitive).Name} can't be deserialized, as its component '{key}' is null.");
+				}
+			}
 		}
 
 		/// <summary>
@@ -78,6 +94,19 @@ namespace ImpossibleOdds.Serialization.Processors
 			}
 
 			return true;
+		}
+
+		/// <summary>
+		/// Puts a serialized component of the value in the lookup under its key.
+		/// The key and value are converted to the key and value types of the lookup, if it enforces them, e.g. a dictionary of strings.
+		/// </summary>
+		/// <param name="lookup">The lookup created by the configuration.</param>
+		/// <param name="key">The serialized key of the component.</param>
+		/// <param name="value">The serialized value of the component.</param>
+		/// <param name="context">The context of the current serialization.</param>
+		protected void SetEntry(IDictionary lookup, object key, object value, in SerializationContext context)
+		{
+			SerializationUtilities.InsertInLookup(lookup, SerializationUtilities.GetCollectionTypeInfo(lookup), key, value);
 		}
 
 		protected abstract IDictionary Serialize(TPrimitive value, in SerializationContext context);

@@ -26,7 +26,7 @@ To have your objects have their necessary resources be injected, place the `Inje
 Next, define which members of your object should be injected by adding the `Inject` attribute. The following members of your objects can be injected:
 
 * Fields. These are injected first.
-* Properties. They require `set` to be defined and are injected after the object's fields.
+* Properties. They require `set` to be defined and are injected after the object's fields. An override that only defines `get` is injected through the setter of the property it overrides.
 * Methods are injected last. A method is always invoked, even when some of its parameters can't be resolved. Such a parameter receives its declared default value, or the default value of its type when it has none.
 
 ```cs
@@ -173,7 +173,25 @@ After the installation of resources in the scope's container is complete, it's r
 
 ### Global Scope
 
-The `GlobalDependencyScope` is a scope that is valid throughout the entire lifetime of the game or program. In Unity, before the very first scene is loaded, it will bind the resources that should be available at all times, e.g. an input manager, a scene loading manager, a content manager, etc. This scope is always created upon start of the game or program when including this framework in your project. No need to do anything yourself in terms of setting it up. It can be accessed through the static `GlobalDependencyScope.GlobalScope` property.
+The `GlobalDependencyScope` is a scope that is valid throughout the entire lifetime of the game or program. In Unity, before the very first scene is loaded, it will bind the resources that should be available at all times, e.g. an input manager, a scene loading manager, a content manager, etc. This scope is created upon start of the game or program when including this framework in your project. No need to do anything yourself in terms of setting it up. It can be accessed through the static `GlobalDependencyScope.GlobalScope` property.
+
+If you need more control over when the global scope is created, e.g. because its installers depend on something that must be set up first, you can disable its automatic initialization in the Impossible Odds project settings panel (the `IMPOSSIBLE_ODDS_DEPENDENCY_INJECTION_DISABLE_GLOBAL_SCOPE_INITIALIZATION` define symbol). The global scope is then created when you call `GlobalDependencyScope.Initialize()`, or when the `GlobalScope` property is accessed for the first time. The `GlobalDependencyScope.Exists` property tells whether it has been created already, without creating it. Scenes loaded before the global scope exists aren't injected by it.
+
+```cs
+public class Bootstrapper : MonoBehaviour
+{
+	private IEnumerator Start()
+	{
+		yield return LoadRemoteConfiguration();
+
+		// The installers of the global scope can now use the configuration.
+		GlobalDependencyScope.Initialize();
+		GlobalDependencyScope.GlobalScope.Inject();
+	}
+}
+```
+
+Each Play Mode session starts without a global scope, also when domain reloading is disabled in the Enter Play Mode settings.
 
 To install any resources in its container, a codebase search is performed for static methods marked with the `GlobalScopeInstaller` attribute. This allows you to already load in and prepare your data, scriptable objects, etc. and assign them to the global container.
 

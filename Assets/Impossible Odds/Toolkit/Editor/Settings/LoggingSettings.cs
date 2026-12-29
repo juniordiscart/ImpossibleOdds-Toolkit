@@ -24,6 +24,12 @@ namespace ImpossibleOdds.Settings
 			"IMPOSSIBLE_ODDS_LOGGING_ERROR"
 		};
 
+		/// <summary>
+		/// Marks that the logging levels of a build target were set up. Without it, the absence of
+		/// level symbols can't be told apart from the Exceptions level, which defines none of them.
+		/// </summary>
+		private const string LoggingConfiguredSymbol = "IMPOSSIBLE_ODDS_LOGGING_CONFIGURED";
+
 		private static readonly string[] LoggingLevelNames = new string[]
 		{
 			"Information",
@@ -67,6 +73,14 @@ namespace ImpossibleOdds.Settings
 			NamedBuildTarget currentTarget = NamedBuildTarget.FromBuildTargetGroup(currentTargetGroup);
 			PlayerSettings.GetScriptingDefineSymbols(currentTarget, out string[] projectSymbols);
 			List<string> currentSymbols = new List<string>(projectSymbols);
+
+			// Already set up: no level symbols then means the Exceptions level was chosen.
+			if (currentSymbols.Contains(LoggingConfiguredSymbol))
+			{
+				return;
+			}
+
+			currentSymbols.Add(LoggingConfiguredSymbol);
 
 			// Check the editor logging level
 			if (!EditorLoggingLevelSymbols.Join(currentSymbols, key1 => key1, key2 => key2, (key1, key2) => key1).Any())
@@ -149,7 +163,7 @@ namespace ImpossibleOdds.Settings
 		private int currentBuildLogLevel = 0;
 		private int currentEditorLogLevel = 0;
 
-		public bool IsChanged => IsEditorSymbolChanged || IsBuildSymbolChanged;
+		public bool IsChanged => IsEditorSymbolChanged || IsBuildSymbolChanged || !loadedSymbols.Contains(LoggingConfiguredSymbol);
 
 		public bool IsEditorSymbolChanged
 		{
@@ -202,10 +216,26 @@ namespace ImpossibleOdds.Settings
 					break;
 				}
 			}
+
+			// A build target that wasn't set up yet gets the default level once it is, so show that one.
+			if (!loadedSymbols.Contains(LoggingConfiguredSymbol))
+			{
+				if (currentEditorLogLevel == EditorLoggingLevelSymbols.Length)
+				{
+					currentEditorLogLevel = 0;
+				}
+
+				if (currentBuildLogLevel == PlayerLoggingLevelSymbols.Length)
+				{
+					currentBuildLogLevel = 0;
+				}
+			}
 		}
 
 		public void ApplyChanges()
 		{
+			loadedSymbols.Add(LoggingConfiguredSymbol);
+
 			// Remove any editor and player symbols first
 			foreach (string editorLoggingSymbol in EditorLoggingLevelSymbols)
 			{

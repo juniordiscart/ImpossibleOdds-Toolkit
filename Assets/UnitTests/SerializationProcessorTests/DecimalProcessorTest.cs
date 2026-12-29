@@ -7,165 +7,84 @@ using NUnit.Framework;
 
 namespace Tests
 {
+	/// <summary>
+	/// A decimal is passed through when the definition supports it, and written as a culture-invariant string otherwise.
+	/// </summary>
 	public class DecimalProcessorTest
 	{
+		private static TestSerializationDefinition StringDefinition => new TestSerializationDefinition(new HashSet<Type>() { typeof(string) });
+
 		[Test]
-		public void CanSerializeTests()
+		public void SupportedDecimalIsPassedThrough()
 		{
-			HashSet<Type> supportedTypes = new HashSet<Type>();
-			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			DecimalProcessor processor = new DecimalProcessor();
+			TestSerializationDefinition definition = new TestSerializationDefinition(new HashSet<Type>() { typeof(decimal), typeof(string) });
 
-			decimal dec = 123.12345M;
-			string decStr = dec.ToString(CultureInfo.InvariantCulture);
-
-			GenericSerializationProcessorTester<DecimalProcessor>.CanSerializeTest(processor.CanSerialize, sd, supportedTypes, new List<CanSerializeTestData>()
-			{
-				new CanSerializeTestData()
-				{
-					failingValues = new List<object>() { null, string.Empty, " ", 101, decStr, dec }
-				},
-				new CanSerializeTestData()
-				{
-					supportedTypes = new List<Type> { typeof(decimal) },
-					passingValues = new List<object> { dec },
-					failingValues = new List<object> { null, string.Empty, " ", 101, decStr }
-				},
-				new CanSerializeTestData()
-				{
-					supportedTypes = new List<Type> { typeof(string) },
-					passingValues = new List<object> { dec },
-					failingValues = new List<object> { null, string.Empty, " ", 101, decStr }
-				},
-				new CanSerializeTestData()
-				{
-					supportedTypes = new List<Type> { typeof(decimal), typeof(string) },
-					passingValues = new List<object> { dec },
-					failingValues = new List<object> { null, string.Empty, " ", 101 }
-				}
-			});
+			Assert.AreEqual(123.12345m, new DecimalProcessor().SerializeValue(definition, 123.12345m));
 		}
 
 		[Test]
-		public void CanDeserializeTests()
+		public void DecimalIsWrittenAsAStringWhenNotSupported()
 		{
-			HashSet<Type> supportedTypes = new HashSet<Type>();
-			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			DecimalProcessor processor = new DecimalProcessor();
-
-			decimal dec = 123.12345M;
-			string decStr = dec.ToString(CultureInfo.InvariantCulture);
-
-			GenericDeserializationProcessorTester<DecimalProcessor>.CanDeserializeTest(processor.CanDeserialize, sd, new List<CanDeserializeTestData>()
-			{
-				new CanDeserializeTestData()
-				{
-					throwingValues = new List<DeserializationThrowingValue>()
-					{
-						new DeserializationThrowingValue(typeof(ArgumentNullException), null, null)
-					},
-					passingValues = new List<CanDeserializeValue>()
-					{
-						new CanDeserializeValue(typeof(decimal), dec),
-						new CanDeserializeValue(typeof(decimal), decStr),
-						new CanDeserializeValue(typeof(decimal), 101),
-						new CanDeserializeValue(typeof(decimal), 101f),
-						new CanDeserializeValue(typeof(decimal), 101.1),
-					},
-					failingValues = new List<CanDeserializeValue>()
-					{
-						new CanDeserializeValue(typeof(string), dec),
-						new CanDeserializeValue(typeof(string), decStr),
-						new CanDeserializeValue(typeof(int), dec),
-					}
-				}
-			});
+			Assert.AreEqual("123.12345", new DecimalProcessor().SerializeValue(StringDefinition, 123.12345m));
 		}
 
 		[Test]
-		public void SerializeTest()
+		public void DecimalIsNotSerializedWithoutDecimalOrStringSupport()
 		{
-			HashSet<Type> supportedTypes = new HashSet<Type>();
-			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
+			TestSerializationDefinition definition = new TestSerializationDefinition(new HashSet<Type>() { typeof(double) });
+
+			Assert.IsFalse(new DecimalProcessor().TrySerialize(1.5m, new SerializationContext(definition), out _));
+		}
+
+		[TestCase("nl-BE")]
+		[TestCase("de-DE")]
+		public void StringsDontDependOnTheCurrentCulture(string cultureName)
+		{
+			// The value is written with the invariant culture, and must be read with it as well, whatever the current culture.
 			DecimalProcessor processor = new DecimalProcessor();
-
-			decimal dec = 123.12345M;
-			string decStr = dec.ToString(CultureInfo.InvariantCulture);
-
-			GenericSerializationProcessorTester<DecimalProcessor>.SerializeTest(processor, sd, supportedTypes, new[]
+			CultureInfo previous = CultureInfo.CurrentCulture;
+			try
 			{
-				new SerializeTestData()
-				{
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), dec),
-						new SerializationThrowingValue(typeof(SerializationException), decStr),
-					}
-				},
-				new SerializeTestData()
-				{
-					supportedTypes = new List<Type>() { typeof(decimal) },
-					passingValues = new List<SerializeValue>()
-					{
-						new SerializeValue(typeof(decimal), dec)
-					},
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), decStr),
-						new SerializationThrowingValue(typeof(SerializationException), 101)
-					}
-				},
-				new SerializeTestData()
-				{
-					supportedTypes = new List<Type>() { typeof(string) },
-					passingValues = new List<SerializeValue>()
-					{
-						new SerializeValue(typeof(string), dec)
-					},
-					throwingValues = new List<SerializationThrowingValue>()
-					{
-						new SerializationThrowingValue(typeof(SerializationException), null),
-						new SerializationThrowingValue(typeof(SerializationException), decStr),
-						new SerializationThrowingValue(typeof(SerializationException), 101)
-					}
-				}
-			});
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+
+				object serialized = processor.SerializeValue(StringDefinition, 1.5m);
+				Assert.AreEqual("1.5", serialized);
+				Assert.AreEqual(1.5m, processor.DeserializeValue(StringDefinition, typeof(decimal), serialized));
+				Assert.AreEqual(1234.5m, processor.DeserializeValue(StringDefinition, typeof(decimal), "1234.5"));
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = previous;
+			}
+		}
+
+		private static IEnumerable<TestCaseData> ReadableValues()
+		{
+			yield return new TestCaseData(123.12345m, 123.12345m).SetName("DecimalIsRead(decimal)");
+			yield return new TestCaseData("-7.25", -7.25m).SetName("DecimalIsRead(string)");
+			yield return new TestCaseData(101, 101m).SetName("DecimalIsRead(int)");
+			yield return new TestCaseData(101L, 101m).SetName("DecimalIsRead(long)");
+			yield return new TestCaseData(0.5, 0.5m).SetName("DecimalIsRead(double)");
+		}
+
+		[TestCaseSource(nameof(ReadableValues))]
+		public void DecimalIsRead(object data, decimal expected)
+		{
+			Assert.AreEqual(expected, new DecimalProcessor().DeserializeValue(StringDefinition, typeof(decimal), data));
+		}
+
+		[TestCase("not a number")]
+		[TestCase("")]
+		[TestCase("100.1.1")]
+		public void InvalidStringThrows(string data)
+		{
+			Assert.Throws<SerializationException>(() => new DecimalProcessor().DeserializeValue(StringDefinition, typeof(decimal), data));
 		}
 
 		[Test]
-		public void DeserializeTest()
+		public void NumberTooLargeForADecimalThrows()
 		{
-			HashSet<Type> supportedTypes = new HashSet<Type>();
-			TestSerializationDefinition sd = new TestSerializationDefinition(supportedTypes);
-			DecimalProcessor processor = new DecimalProcessor();
-
-			decimal dec = 123.12345M;
-			string decStr = dec.ToString(CultureInfo.InvariantCulture);
-
-			GenericDeserializationProcessorTester<DecimalProcessor>.DeserializeTests(processor, sd, new List<DeserializeTestData>()
-			{
-				new DeserializeTestData()
-				{
-					throwingValues = new List<DeserializationThrowingValue>()
-					{
-						new DeserializationThrowingValue(typeof(ArgumentNullException), null, null),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(decimal), null),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(string), dec),
-						new DeserializationThrowingValue(typeof(SerializationException), typeof(decimal), "100.1.1"),
-					},
-					passingValues = new List<DeserializeValue>()
-					{
-						new DeserializeValue(typeof(decimal), dec),
-						new DeserializeValue(typeof(decimal), decStr),
-						new DeserializeValue(typeof(decimal), 101),
-						new DeserializeValue(typeof(decimal), 101f),
-						new DeserializeValue(typeof(decimal), 101.0),
-						new DeserializeValue(typeof(decimal), "101"),
-					}
-				}
-			});
+			Assert.Throws<SerializationException>(() => new DecimalProcessor().DeserializeValue(StringDefinition, typeof(decimal), 1e30));
 		}
 	}
 }

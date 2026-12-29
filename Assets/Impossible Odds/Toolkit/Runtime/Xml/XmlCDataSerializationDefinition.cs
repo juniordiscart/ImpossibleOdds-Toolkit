@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Xml.Linq;
 using ImpossibleOdds.Serialization;
@@ -23,9 +22,6 @@ namespace ImpossibleOdds.Xml
 
 		/// <inheritdoc />
 		public IReadOnlyList<IDeserializationProcessor> DeserializationProcessors => deserializationProcessors;
-
-		/// <inheritdoc />
-		public IFormatProvider FormatProvider { get; set; } = CultureInfo.InvariantCulture;
 
 		/// <inheritdoc />
 		public HashSet<Type> SupportedTypes { get; }
