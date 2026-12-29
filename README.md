@@ -14,6 +14,16 @@ You can expect to find the following features in this toolkit:
 * [Photon - WebRPC Extensions](#photon---webrpc-extensions): a convenience framework when sending requests over Photon's multiplayer network to your custom web server.
 * [Addressables](#addressables): loading handles for Unity's Addressables package that can be yielded, awaited and disposed.
 
+## Installation
+
+Install the toolkit with Unity's Package Manager. Open _Window > Package Manager_, press the _+_ button, choose _Install package from git URL..._ and enter:
+
+```
+https://github.com/juniordiscart/ImpossibleOdds-Toolkit.git?path=/Assets/Impossible%20Odds/Toolkit
+```
+
+The package isn't at the root of the repository, so the `?path=` part is required. To install a specific version, add its tag at the end, e.g. `#v1.5.3` for the last version that supports Unity versions older than 6.0. You can also add the same URL to the `dependencies` in your project's `Packages/manifest.json`, under the name `com.impossibleodds.toolkit`.
+
 ## Core Utilities
 
 In the overarching `ImpossibleOdds` namespace, you'll find many smaller, but useful functions to speed up your development. Some highlights of what you will find in here:

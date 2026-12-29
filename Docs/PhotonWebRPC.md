@@ -432,7 +432,7 @@ Perhaps you've already noticed, but the way this WebRPC tool and the [HTTP tool]
 
 That's why this tool inserts some additional unique data into the request object and expects the server to send it back in its response so that the messenger can match it. So make sure you keep this in mind when configuring your server!
 
-When a request is about to be sent out, the messenger will insert an identifier value in the request data under the default name of `RequestId`. The server is expected to send that value back under the `ResponseId` name. This also implies that the root object of the request data is configured to be structured like a JSON object, rather than a JSON array.
+When a request is about to be sent out, the messenger will insert an identifier value in the request data under the default name of `RequestId`. The server is expected to send that value back under the `ResponseId` name, inside the `Data` object of its response. A response without it, or with an unknown identifier, is ignored, and its request stays pending until it's stopped or times out. This also implies that the root object of the request data is configured to be structured like a JSON object, rather than a JSON array.
 
 For example, in the request data example from earlier, the final result may look something like this:
 
@@ -449,6 +449,19 @@ For example, in the request data example from earlier, the final result may look
 	],
 	"force": false,
 	"RequestId": "55aeA019"
+}
+```
+
+The server's response then carries that value in its `Data`, next to the response's own data. Placed next to `ResultCode` and `Message` instead, it isn't seen:
+
+```json
+{
+	"ResultCode": 0,
+	"Message": "",
+	"Data": {
+		"ResponseId": "55aeA019",
+		"rank": 12
+	}
 }
 ```
 
