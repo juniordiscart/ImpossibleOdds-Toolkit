@@ -121,6 +121,12 @@ namespace ImpossibleOdds
 
 			foreach (string file in Directory.GetFiles(source))
 			{
+				// The skill folder carries meta files so it's included in a .unitypackage export. They don't belong with the skill.
+				if (Path.GetExtension(file) == ".meta")
+				{
+					continue;
+				}
+
 				File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);
 			}
 

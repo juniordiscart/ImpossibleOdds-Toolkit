@@ -21,7 +21,7 @@ from mathutils import Matrix, Vector
 from mathutils.geometry import tessellate_polygon
 
 if "EXPORT_DIR" not in globals():
-	EXPORT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Models")
+	EXPORT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Assets", "Impossible Odds", "Toolkit", "Samples", "ArenaDemo", "Models")
 
 # The palette: name -> (colour, emissive). Keep in sync with the MaterialPalette asset in Unity.
 PALETTE = {
