@@ -26,14 +26,6 @@ https://github.com/juniordiscart/ImpossibleOdds-Toolkit.git?path=/Assets/Impossi
 
 The package isn't at the root of the repository, so the `?path=` part is required. To install a specific version, add its tag at the end, e.g. `#v1.5.3` for the last version that supports Unity versions older than 6.0. You can also add the same URL to the `dependencies` in your project's `Packages/manifest.json`, under the name `com.impossibleodds.toolkit`.
 
-## Arena Demo
-
-The toolkit ships with a sample game: a small top-down arena shooter in which waves of enemies attack your hover tank. Its configuration is JSON, its saved data is XML, its screens and enemies are state machines, its gameplay runs on runnables, and its services reach their users through dependency injection. Press F1 while it runs to look under the hood.
-
-![Arena Demo][ArenaDemoImg]
-
-Open the `ArenaDemo` scene in the toolkit's `Samples/ArenaDemo` folder and press Play. It works with the Built-in render pipeline, URP and HDRP, and with either input system. Read more about what it shows and where [here][ArenaDemo].
-
 ## Core Utilities
 
 In the overarching `ImpossibleOdds` namespace, you'll find many smaller, but useful functions to speed up your development. Some highlights of what you will find in here:
@@ -129,6 +121,14 @@ Below these settings, the AI Coding Assistants section installs the toolkit's [a
 ![Editor Settings][EditorSettings]
 
 Most settings are saved using preprocessor directives in the ProjectSettings.asset file.
+
+## Arena Demo
+
+The toolkit ships with a sample game: a small top-down arena shooter in which waves of enemies attack your hover tank. Its configuration is JSON, its saved data is XML, its screens and enemies are state machines, its gameplay runs on runnables, and its services reach their users through dependency injection. Press F1 while it runs to look under the hood.
+
+![Arena Demo][ArenaDemoImg]
+
+Open the `ArenaDemo` scene in the toolkit's `Samples/ArenaDemo` folder and press Play. It works with the Built-in render pipeline, URP and HDRP, and with either input system. Read more about what it shows and where [here][ArenaDemo].
 
 ## AI Coding Assistants
 

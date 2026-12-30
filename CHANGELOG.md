@@ -17,7 +17,7 @@ Changelog:
 #### Added
 
 * Added an agent skill that teaches AI coding assistants how to use the toolkit's dependency injection, Runnables, state machines, Weblink, HTTP, Photon WebRPC, Addressables, JSON, XML, serialization framework and core utilities. It ships with the package, and the new AI Coding Assistants section of the Impossible Odds project settings copies it to the project's `.agents/skills` folder, and optionally to `.claude/skills` for Claude Code.
-* The toolkit's attributes now keep what they mark in builds with managed code stripping, without a `link.xml` file. Before, stripping could remove a property setter, parameterless constructor, serialization callback, injected constructor, method or property, or a sub-type declared through type information on itself, all of which are only reached through reflection. Most of these then failed silently, e.g. leaving a value at its default. A type marked as an object or array keeps the type and its parameterless constructor; marked members, callbacks and type information keep their target. The attributes derive from the new `ImpossibleOdds.Internal.PreserveAttribute` for this, which isn't meant to be used directly. A sub-type that only inherits such an attribute from its base class needs its own to keep its constructor.
+* Many tools use reflection, which can make code that is only used through this toolkit's tool at risk of being stripped when using Unity's IL2CPP runtime. All the toolkit's attributes will now mark classes, fields, properties and methods so that they are properly preserved in a build.
 
 #### Updated
 
@@ -29,12 +29,12 @@ Changelog:
 
 #### Added
 
-* Added the Arena Demo, a small top-down arena shooter that replaces all previous sample scenes. It shows the core utilities, dependency injection, Runnables, state machines, JSON and XML working together in one game, and its Under the Hood overlay (F1) shows them live while it runs. It works with the Built-in render pipeline, URP and HDRP, and with both the Input Manager and the Input System package. See the new [Arena Demo][ArenaDemo] documentation page.
+* Added a new demo which showcases the core utilities, dependency injection, Runnables, state machines, JSON and XML features in this toolkit. It works with the Built-in render pipeline, URP and HDRP, and with both the Input Manager and the Input System package. See the new [Arena Demo][ArenaDemo] documentation page.
 * The demo's UI uses the Inter font, which is included with its licence, the SIL Open Font License 1.1.
 
 #### Removed
 
-* **Breaking**: removed the previous sample scenes and their scripts (Core, Dependency Injection, Runnables, State Machines, JSON, XML, HTTP and Photon WebRPC), together with the `ImpossibleOdds.Toolkit.Samples` and `ImpossibleOdds.Examples.Photon.WebRpc` assemblies. The documentation of HTTP and Photon WebRPC holds complete code examples.
+* Removed the previous sample scenes and their scripts (Core, Dependency Injection, Runnables, State Machines, JSON, XML, HTTP and Photon WebRPC), together with the `ImpossibleOdds.Toolkit.Samples` and `ImpossibleOdds.Examples.Photon.WebRpc` assemblies. The documentation of HTTP and Photon WebRPC holds complete code examples.
 
 ### Core
 
@@ -47,17 +47,16 @@ Changelog:
 
 #### Updated
 
-* **Breaking**: `IProjectSetting.DisplayGUI` was replaced by `CreateUI`, which returns a `VisualElement`. Settings also expose `Keywords` for search and a `Changed` event. Subclasses of `AbstractSingleSetting` implement `ToggleLabel` and `GetDescription` instead of drawing their own controls.
-* `PurgeDelegatesOf` now walks the type hierarchy of an instance, and only touches static delegates and methods declared on the exact type when a `Type` is passed. Lambdas, anonymous methods and local functions are never removed, so refactoring one can't change whether it gets purged.
-* Reworked the script execution order: scripts keep their current execution order value if it satisfies their rules, and are otherwise moved by the smallest amount needed. `ExecuteBefore` and `ExecuteAfter` are now also checked against `ExecuteAt` values. The attributes are inherited by subclasses, while a rule's target matches that exact type only. Conflicts and cycles log an error and change nothing.
-* `ThrowIfNull`, `ThrowIfNullOrEmpty` and `ThrowIfNullOrWhitespace` mark their argument as `[NotNull]` for nullable analysis.
-* The Impossible Odds project settings page is rebuilt with UI Toolkit. It now shows up when searching the Project Settings window, and the _Apply_ button is only enabled when there are changes to apply.
+* **Breaking**; The Impossible Odds settings panel in the Project Settings window has been rebuilt using `CreateGUI` in UI Toolkit instead of the old `DisplayGUI`. Settings also expose `Keywords` for search and a `Changed` event.
+* `PurgeDelegatesOf` now walks the type hierarchy of instances. When clearing static delegates, only methods declared on the exact type are cleared.  Lambdas, anonymous methods and local functions are never removed, since their original cannot be reliably traced back.
+* Reworked the script execution order: scripts keep their current execution order value if it satisfies their rules, and are otherwise moved by the smallest amount needed. `ExecuteBefore` and `ExecuteAfter` are now also checked against `ExecuteAt` values. Conflicts and cycles log an error and change nothing.
+* `ThrowIfNull`, `ThrowIfNullOrEmpty` and `ThrowIfNullOrWhitespace` mark their argument as `[NotNull]` for nullable analysis in IDE's, so that they can know a value is not null when being processed further.
 
 #### Fixed
 
 * Fixed `TryFindIndex` throwing on null list and array elements.
 * Fixed an `ExecuteBefore` or `ExecuteAfter` target that is the script itself, or that isn't a `MonoBehaviour`, logging an error and dropping the script's other rules, depending on the order of the targets. Such a target is now ignored with a warning, and the other rules still apply. The attributes no longer throw for a target that isn't a `MonoBehaviour`.
-* Fixed `ThrowIfNullOrEmpty`, `ThrowIfNullOrWhitespace`, `ListExtensions.Swap` and `EnumProcessor` putting the message where the parameter name belongs, or the reverse, in the `ArgumentException` they throw. The parameter name is now in `ParamName`, and `Swap` and `EnumProcessor.Format` also report the invalid value.
+* Fixed `ThrowIfNullOrEmpty`, `ThrowIfNullOrWhitespace`, `ListExtensions.Swap` and `EnumProcessor` putting the message where the parameter name belongs, in the `ArgumentException` they throw.
 * Fixed the _Exceptions_ logging level being reset to _Information_ after every recompile. A build target's logging levels are now marked as set up with the `IMPOSSIBLE_ODDS_LOGGING_CONFIGURED` define symbol, and the default levels are only added to build targets that don't have it yet.
 
 #### Removed
@@ -69,21 +68,21 @@ Changelog:
 
 #### Added
 
-* Added injection tracing: assign an `IInjectionTracer` to `DependencyInjector.Tracer` to follow which members received which value, from which container and registration, and which members were skipped and why. The toolkit provides the `LogInjectionTracer`, `RecordingInjectionTracer` and `CompositeInjectionTracer`.
+* Added injection tracing: the `DependencyInjector` can now receive a tracer to follow which members received which value, from which container and registration, which members were skipped and why. The toolkit provides the `LogInjectionTracer`, `RecordingInjectionTracer` and `CompositeInjectionTracer`. You can create custom tracers by implementing the `IInjectionTracer` interface.
 * Added the Injection Recorder editor window (Window > Impossible Odds > Injection Recorder), to inspect injections live. It keeps recording across domain reloads and works alongside a tracer you've set yourself.
 * Dependency containers record where each binding was registered (file and line). The `Register` methods fill this in automatically.
 * Added a `Name` and `TryGetBindingOrigin` to dependency containers. The predefined scopes name their containers.
-* Added a project setting to disable the automatic initialization of the global dependency scope (`IMPOSSIBLE_ODDS_DEPENDENCY_INJECTION_DISABLE_GLOBAL_SCOPE_INITIALIZATION`). Create it yourself with `GlobalDependencyScope.Initialize()`; it is also created when `GlobalScope` is accessed for the first time. `GlobalDependencyScope.Exists` tells whether it has been created already.
+* Added a project setting to disable the automatic initialization of the global dependency scope (`IMPOSSIBLE_ODDS_DEPENDENCY_INJECTION_DISABLE_GLOBAL_SCOPE_INITIALIZATION`). The global dependency scope can now initialize on command using `GlobalDependencyScope.Initialize()`. Additionally `GlobalDependencyScope.Exists` tells whether it has been created already.
 
 #### Updated
 
-* **Breaking**: the collection overloads of `DependencyInjector.Inject` were renamed to `InjectAll`. `Inject` now always injects the object passed to it.
+* **Breaking**: the collection overloads of `DependencyInjector.Inject` were renamed to `InjectAll`. This prevents strings from being iterated and each character being attempted to be injected. `Inject` now always just injects the object passed to it.
 * **Breaking**: `InjectAttribute.InjectionIds` was renamed to `InjectionNames`. Multiple `Inject` attributes on one member have their names merged.
 * **Breaking**: custom dependency containers must implement the new `Name` and `TryGetBindingOrigin` members.
 * `CreateAndInject` honours the injection id for both the constructor and the members, and throws a `DependencyInjectionException` when no suitable constructor is found.
 * Unbound constructor and method parameters receive their declared default value.
 * `InjectStaticAll` skips open generic types, and injects each static member only once.
-* The injector no longer scans all assemblies up front.
+* The injector no longer scans all assemblies up front but are lazily searched and cached instead.
 
 #### Fixed
 
@@ -127,7 +126,7 @@ Changelog:
 
 #### Updated
 
-* A state change requested during another state change (from `Enter`, `Exit` or a listener) is queued and performed afterwards, in the order requested.
+* A state change requested during another state change (from `Enter`, `Exit` or a listener) is queued and performed afterward, in the order requested.
 * Replacing or removing the current state now exits it properly. Removing the current state resets the state machine.
 * The non-generic `IStateMachine` interface throws an `ArgumentException` for keys or transitions of the wrong type.
 
@@ -143,24 +142,25 @@ Changelog:
 #### Added
 
 * Added the `SerializationContext`, which holds the serialization definition, a cancellation token and the maximum nesting depth (256 by default). Deeply nested data or an object graph with a cycle throws a `SerializationException` instead of overflowing the stack.
+* Added the `IPAddressProcessor` and `IPEndPointProcessor`, to (de)serialize `IPAddress` and `IPEndPoint` values as strings. They are part of the JSON, XML, HTTP and Photon WebRPC definitions.
+* Added the `AnonymousTypeObjectProcessor`, to serialize instances of anonymous types, e.g. `new { id = 5 }`, as a dictionary-like data structure. It is part of the JSON, HTTP body and Photon WebRPC body definitions. The resulting data can be deserialized into a dictionary or a type with matching members, but not into the anonymous type itself.
+* Added the `TimeSpanProcessor`, to (de)serialize `TimeSpan` values as a string in the constant format (`"c"`), e.g. `"1.02:03:04.5000000"`, or as a number of ticks. Like the `DateTimeProcessor`, it has the `Format` and `PreferStringSerialization` properties. It is part of all serialization definitions.
 * Added type information support for sequence-based (array) data structures.
-* A type resolution attribute can now also be placed on a sub-type, pointing back to its base type. This allows types in other assemblies to extend a base type's type information.
+* A type resolution attribute can now also be placed on a subtype, pointing back to its base type. This allows types in other assemblies to extend a base type's type information.
 * Added support for `Nullable<T>` values.
-* Added the `Format` property to the `EnumProcessor`, and the `PreferStringSerialization` property to the `DateTimeProcessor`.
+* Added the `Format` property to the `EnumProcessor` to configure how enums are serialized. See the [`Enum.ToString()`](https://learn.microsoft.com/en-us/dotnet/api/system.enum.tostring?view=net-11.0#system-enum-tostring(system-string)) documentation.
+* Added the `PreferStringSerialization` property to the `DateTimeProcessor` to prefer `string` over `long` during serialization.
 * Added `SerializationUtilities.ClearCaches` and the `CachesCleared` event, for assemblies loaded at runtime.
 * Added `ParallelProcessingExtensions`, for custom data processors that wish to process in parallel.
 * Added the `ISerializationConfigurationProvider` interface, for definitions to expose their lookup and sequence configurations. The JSON, HTTP body and Photon WebRPC body definitions implement it.
-* Added the `IPAddressProcessor` and `IPEndPointProcessor`, to (de)serialize `IPAddress` and `IPEndPoint` values as strings. They are part of the JSON, XML, HTTP and Photon WebRPC definitions.
-* Added the `AnonymousTypeObjectProcessor`, to serialize instances of anonymous types, e.g. `new { id = 5 }`, as a dictionary-like data structure. It is part of the JSON, HTTP body and Photon WebRPC body definitions. The resulting data can be deserialized into a dictionary or a type with matching members, but not into the anonymous type itself.
-* Added `SerializationUtilities.IsAnonymousType`.
-* Added null value handling: the `NullValueHandling` enum, the `INullValueHandlingFeature` and `NullValueHandlingFeature`, and the `INullValueHandlingParameter` interface for member attributes. Members with a `null` value are written (`Include`, the default) or left out (`Ignore`), per definition or per member. Required members, list entries and dictionary values are always written.
-* Added the `TimeSpanProcessor`, to (de)serialize `TimeSpan` values as a string in the constant format (`"c"`), e.g. `"1.02:03:04.5000000"`, or as a number of ticks. Like the `DateTimeProcessor`, it has the `Format` and `PreferStringSerialization` properties. It is part of all serialization definitions.
+* Added `SerializationUtilities.IsAnonymousType` to test for anonymous types during serialization.
+* Added null value handling: how should null values be handled during serialization? The `NullValueHandling` enum and `NullValueHandlingFeature` are now used during serialization. Members with a `null` value are written (`Include`, the default) or left out (`Ignore`), per definition or per member. Required members, list entries and dictionary values are always written.
 
 #### Updated
 
-* **Breaking**: an exception thrown by one of your own methods while (de)serializing, i.e. a serialization callback or the getter or setter of a serialized property, is now reported as a `SerializationException` with that exception as its `InnerException`, rather than as a `TargetInvocationException` (or a `JsonException` when writing JSON). An `OperationCanceledException` or `SerializationException` it throws is passed on as is. Together with the JSON and XML changes, only a `SerializationException` and the format's own exception can come out of (de)serializing with the JSON or XML processor.
-* **Breaking**: a new instance of a class is now created with its parameterless constructor, public or not, so that its field initializers provide the values missing in the data, as in Unity's serializer and Json.NET. Before, every class was created without running a constructor or field initializers, leaving missing members at `0` or `null`. Classes without a parameterless constructor are still created that way. An exception thrown by the constructor is reported as a `SerializationException` with that exception as its `InnerException`.
-* **Breaking**: serialization definitions were reworked. The `IndexDefinition`, `LookupDefinition` and `IndexAndLookupDefinition` base classes and the `*Support` interfaces were replaced by configuration and feature objects set on the data processors (`ILookupSerializationConfiguration`, `ISequenceSerializationConfiguration`, `ICallbackFeature`, `IEnumAliasFeature`, `IRequiredValueFeature`, the type resolution features and `IParallelProcessingFeature`).
+* **Breaking**: exceptions thrown during custom code while (de)serializing e.g., a serialization callback or a getter or setter of a serialized property, are now wrapped in a `SerializationException`, with the actual exception set as its `InnerException`.
+* **Breaking**: a new instance of a class is now created with its parameterless constructor, public or not, so that its field initializers provide the values missing in the data, as in Unity's serializer and Json.NET. Before, every class was created without running a constructor or field initializers. Classes without a parameterless constructor are still created that way. An exception thrown by the constructor is reported as a `SerializationException` with that exception as its `InnerException`.
+* **Breaking**: serialization definitions were reworked. Serialization definitions now use composition of features rather than inheritance or implementation of interfaces. The `IndexDefinition`, `LookupDefinition` and `IndexAndLookupDefinition` base classes and the `*Support` interfaces were replaced by configuration and feature objects set on the data processors.
 * **Breaking**: data processors only implement `TrySerialize`/`TryDeserialize`, which receive a `SerializationContext`, and no longer take a definition in their constructor. Processor options are now properties.
 * **Breaking**: `Serializer.Serialize` and `Serializer.Deserialize` take a `SerializationContext` instead of a definition.
 * **Breaking**: renamed `IIndexParameter` to `ISequenceParameter`, `IIndexTypeObject` to `ISequenceTypeObject`, `ITypeResolveParameter` to `ITypeResolutionParameter`, `ILookupTypeResolveParameter` to `ILookupTypeResolutionParameter`, `SerializationUtilities.InsertInSequence` to `InsertInList`, `SequenceCollectionTypeInfo` to `ListCollectionTypeInfo` and `LookupCollectionTypeInfo` to `DictionaryCollectionTypeInfo`.
@@ -180,8 +180,7 @@ Changelog:
 #### Fixed
 
 * The `StringProcessor` refused a `Guid`, `TimeSpan`, `DateTimeOffset` or other `IFormattable` value for a `string` target, e.g. in a dictionary built in code, while it accepted numbers and `SerializationUtilities.PostProcessValue` converted them. Such values are now converted to their text with the invariant culture.
-* A processor that failed with an exception other than one of this toolkit, e.g. a processor of your own throwing an `InvalidOperationException`, let that exception out as is when deserializing JSON and XML and serializing XML, and wrapped it in a `JsonException` when serializing JSON. The `Serializer` now reports it as a `SerializationException`, with the original exception as its `InnerException`, so that only exceptions of this toolkit come out of the JSON and XML processors. Exceptions of this toolkit, and cancellations, pass through as is.
-* A `double` too large for a `float`, e.g. a JSON number of `1e40` for a `float` member, became infinity without an error, as .NET's conversion doesn't check for overflow. Such data could be loaded, but not saved again, as JSON can't represent infinity. It now throws a `SerializationException`, like a value too large for any other numeric type. A value that is infinite already stays infinite, and a value too small for a `float` still becomes zero.
+* A `double` too large for a `float`, e.g. a JSON number of `1e40` for a `float` member, became infinity without an error, as .NET's conversion doesn't check for overflow. Such data could be loaded, but not saved again, as JSON can't represent infinity. It now throws a `SerializationException`. A value that is infinite already stays infinite, and a value too small for a `float` still becomes zero.
 * A `char` value was read as its character code when deserializing to an enum, e.g. `'A'` became the undefined value 65, and `SerializationUtilities.IsNumericIntegralType` reported `char` as a numeric type. A `char` isn't a number, so it's now refused with a `SerializationException`, and `IsNumericIntegralType(typeof(char))` returns false.
 * Fixed the processors for Unity types (`Vector3`, `Quaternion`, `Color`, etc.) throwing when a sequence configuration creates fixed-size arrays. They now fill the sequence by index.
 * Fixed `DecimalProcessor` reading decimal strings in the current culture, which misread or rejected them on systems with a comma as decimal separator (e.g. `1.5` became `15`). They are now read with the invariant culture, which they are written with.
@@ -230,7 +229,7 @@ Changelog:
 * **Breaking**: when one of your objects can't be serialized, e.g. a required member with `NullCheck` is `null` or a type has no processor, the `SerializationException` is thrown as is, rather than wrapped in a `JsonException`. This matches deserialization: a `SerializationException` means the data doesn't fit your objects, a `JsonException` that the JSON text itself is invalid or can't represent a value.
 * **Breaking**: untyped JSON arrays are now deserialized to `List<object>` instead of `ArrayList`. Untyped numbers become an `int`, `long`, `ulong` or `double`.
 * **Breaking**: the JSON reader is now strict RFC 8259: comments, trailing commas, empty input, trailing content, unescaped control characters, invalid escapes, malformed numbers and duplicate keys throw a `JsonException`.
-* **Breaking**: renamed the `TypeResolveKey` property of the `JsonSerializationDefinition` to `TypeResolutionKey`. Changing it while data is being (de)serialized with the same definition can have unexpected results.
+* **Breaking**: renamed the `TypeResolveKey` property of the `JsonSerializationDefinition` to `TypeResolutionKey`.
 * Serializing `NaN` or infinity throws a `JsonException` instead of writing invalid JSON.
 * Numbers are written and read culture-invariant, and floating point values are written with the fewest digits that still round-trip.
 * Reading an integer no longer allocates a string for its text.
@@ -253,12 +252,12 @@ Changelog:
 
 #### Updated
 
-* **Breaking**: the root element's name is now checked when deserializing. It must be the name serializing gives it, i.e. the `RootName` of the `XmlObject` attribute or the type's name, or that of a sub-type when the data holds type information for one. A different name throws a `SerializationException`, where before any root element was read into the target type. Data written before renaming a root type or changing its `RootName` no longer loads, unless the `RootName` is set to the old name.
+* **Breaking**: the root element's name is now checked when deserializing. It must be the name serializing gives it, i.e. the `RootName` of the `XmlObject` attribute or the type's name, or that of a subtype when the data holds type information for one. A different name throws a `SerializationException`, where before any root element was read into the target type. Data written before renaming a root type or changing its `RootName` no longer loads, unless the `RootName` is set to the old name.
 * **Breaking**: text that isn't valid XML, an invalid XML name and a character that XML can't hold now throw the `XmlException` of this toolkit, rather than the `XmlException` of `System.Xml` or an `ArgumentException`. The original exception is kept as its `InnerException`.
 * **Breaking**: missing required values, `null` values for required members with `NullCheck` or for types that can't hold `null` (including `xsi:nil` on a Unity type component), and an object to serialize without the `XmlObject` attribute now throw a `SerializationException` instead of an `XmlException`, as in the other formats. An `XmlException` is kept for invalid XML and for what XML can't represent, e.g. a `null` value for a required attribute.
 * **Breaking**: renamed `XmlSerializationDefinition.XmlSchemaURL` to `XmlSchemaUrl`.
 * **Breaking**: renamed the `XmlPrimitiveProcessingMethod` values to `Attributes` and `Elements`.
-* Type information is now inserted the same way as in JSON: sub-types without their own type marker are written with the marker of their closest ancestor.
+* Type information is now inserted the same way as in JSON: subtypes without their own type marker are written with the marker of their closest ancestor.
 * Deserializing skips the elements and attributes the target type doesn't consume, including list entries not named after their `EntryName`.
 * Null `XmlAttribute` members are left out of the XML, as an attribute can't represent null. A required one throws instead.
 * Members missing in the XML are left untouched when deserializing into an object.
