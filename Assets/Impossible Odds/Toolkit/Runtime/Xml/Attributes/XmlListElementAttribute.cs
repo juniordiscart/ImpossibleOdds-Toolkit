@@ -10,6 +10,7 @@ namespace ImpossibleOdds.Xml
 	/// A level without a name keeps the element names its entries are serialized with, and accepts entries of any name when reading.
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+	[UnityEngine.Scripting.RequireAttributeUsages]
 	public sealed class XmlListElementAttribute : AbstractXmlMemberAttribute, INullValueHandlingParameter
 	{
 		public const string DefaultListEntryName = "Entry";

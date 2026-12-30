@@ -1,8 +1,10 @@
 ﻿using System;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Json
 {
 	[AttributeUsage(AttributeTargets.Method)]
-	public sealed class OnJsonDeserializingAttribute : Attribute
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class OnJsonDeserializingAttribute : PreserveAttribute
 	{ }
 }

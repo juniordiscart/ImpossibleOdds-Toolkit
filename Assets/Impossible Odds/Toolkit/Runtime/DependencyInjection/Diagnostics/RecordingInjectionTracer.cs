@@ -14,6 +14,10 @@ namespace ImpossibleOdds.DependencyInjection
 	/// When the buffer is full, the oldest records are dropped.
 	/// This tracer is thread-safe. Unity object names and hierarchy paths are only read on the thread that created it.
 	/// </summary>
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: a per-thread stack that's empty again after every injection.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public class RecordingInjectionTracer : IInjectionTracer
 	{
 		public const int DefaultCapacity = 10000;

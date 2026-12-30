@@ -17,11 +17,24 @@ Changelog:
 #### Added
 
 * Added an agent skill that teaches AI coding assistants how to use the toolkit's dependency injection, Runnables, state machines, Weblink, HTTP, Photon WebRPC, Addressables, JSON, XML, serialization framework and core utilities. It ships with the package, and the new AI Coding Assistants section of the Impossible Odds project settings copies it to the project's `.agents/skills` folder, and optionally to `.claude/skills` for Claude Code.
+* The toolkit's attributes now keep what they mark in builds with managed code stripping, without a `link.xml` file. Before, stripping could remove a property setter, parameterless constructor, serialization callback, injected constructor, method or property, or a sub-type declared through type information on itself, all of which are only reached through reflection. Most of these then failed silently, e.g. leaving a value at its default. A type marked as an object or array keeps the type and its parameterless constructor; marked members, callbacks and type information keep their target. The attributes derive from the new `ImpossibleOdds.Internal.PreserveAttribute` for this, which isn't meant to be used directly. A sub-type that only inherits such an attribute from its base class needs its own to keep its constructor.
 
 #### Updated
 
 * **Breaking**: the minimum Unity version is now Unity 6.0.
 * **Breaking**: the `string.Format`-style constructors of all toolkit exceptions, and the format overloads of `Log.Info`, `Log.Warning` and `Log.Error`, were removed. Use string interpolation instead. Disabled log calls don't build their message.
+* Types with static fields are marked with `[NoAutoStaticsCleanup]` on Unity 6.5 and newer, which silences the statics analyzer warnings (UAL0010 and UAL0013) in projects that disable domain reloading. Each of these fields holds a cache or constant data, or is reset by the toolkit itself at the start of every Play Mode session.
+
+### Arena Demo
+
+#### Added
+
+* Added the Arena Demo, a small top-down arena shooter that replaces all previous sample scenes. It shows the core utilities, dependency injection, Runnables, state machines, JSON and XML working together in one game, and its Under the Hood overlay (F1) shows them live while it runs. It works with the Built-in render pipeline, URP and HDRP, and with both the Input Manager and the Input System package. See the new [Arena Demo][ArenaDemo] documentation page.
+* The demo's UI uses the Inter font, which is included with its licence, the SIL Open Font License 1.1.
+
+#### Removed
+
+* **Breaking**: removed the previous sample scenes and their scripts (Core, Dependency Injection, Runnables, State Machines, JSON, XML, HTTP and Photon WebRPC), together with the `ImpossibleOdds.Toolkit.Samples` and `ImpossibleOdds.Examples.Photon.WebRpc` assemblies. The documentation of HTTP and Photon WebRPC holds complete code examples.
 
 ### Core
 
@@ -80,12 +93,14 @@ Changelog:
 * Fixed constructor injection considering constructors of base types.
 * Fixed an endless loop when injecting objects.
 * Fixed the global dependency scope of a previous Play Mode session staying alive, and injecting loaded scenes, when domain reloading is disabled.
+* Fixed a value assigned to `GlobalDependencyScope.AutoInjectLoadedScenes` carrying over into the next Play Mode session when domain reloading is disabled. It's set back to its default at the start of every session.
 
 ### Runnables
 
 #### Added
 
 * Added `GlobalRunner.Exists`, to check for the global runner during shutdown without creating one.
+* Added `UpdateCount`, `FixedUpdateCount` and `LateUpdateCount` to runners, the number of runnables registered for each kind of update.
 * A `GlobalRunner` placed in a scene by hand is now used as the global runner.
 
 #### Updated
@@ -122,7 +137,6 @@ Changelog:
 * Fixed the non-generic state machine events and collection methods throwing.
 * Fixed state machines with reference-type keys throwing before their first state change.
 * Fixed transitions of a removed state staying subscribed.
-* Fixed the sample traffic light state being updated twice per frame.
 
 ### Serialization
 
@@ -145,6 +159,7 @@ Changelog:
 #### Updated
 
 * **Breaking**: an exception thrown by one of your own methods while (de)serializing, i.e. a serialization callback or the getter or setter of a serialized property, is now reported as a `SerializationException` with that exception as its `InnerException`, rather than as a `TargetInvocationException` (or a `JsonException` when writing JSON). An `OperationCanceledException` or `SerializationException` it throws is passed on as is. Together with the JSON and XML changes, only a `SerializationException` and the format's own exception can come out of (de)serializing with the JSON or XML processor.
+* **Breaking**: a new instance of a class is now created with its parameterless constructor, public or not, so that its field initializers provide the values missing in the data, as in Unity's serializer and Json.NET. Before, every class was created without running a constructor or field initializers, leaving missing members at `0` or `null`. Classes without a parameterless constructor are still created that way. An exception thrown by the constructor is reported as a `SerializationException` with that exception as its `InnerException`.
 * **Breaking**: serialization definitions were reworked. The `IndexDefinition`, `LookupDefinition` and `IndexAndLookupDefinition` base classes and the `*Support` interfaces were replaced by configuration and feature objects set on the data processors (`ILookupSerializationConfiguration`, `ISequenceSerializationConfiguration`, `ICallbackFeature`, `IEnumAliasFeature`, `IRequiredValueFeature`, the type resolution features and `IParallelProcessingFeature`).
 * **Breaking**: data processors only implement `TrySerialize`/`TryDeserialize`, which receive a `SerializationContext`, and no longer take a definition in their constructor. Processor options are now properties.
 * **Breaking**: `Serializer.Serialize` and `Serializer.Deserialize` take a `SerializationContext` instead of a definition.
@@ -252,6 +267,7 @@ Changelog:
 
 * Valid CDATA whose data doesn't fit the member, e.g. a serialized `int[]` for a `string[]` member, threw an `XmlException`. It now throws a `SerializationException`, as the XML itself is fine. CDATA that isn't valid Base64 still throws an `XmlException`.
 * An infinite `float` or `double` was written as `INF` or `-INF`, the notation of XML Schema, but couldn't be read back, as only .NET's `Infinity` notation was understood. Both are now read.
+* Fixed `float` values being widened to `double` before they were written, e.g. `0.8f` written as `0.800000011920929`. They're now written as the shortest text that reads back to the same value.
 * Fixed Unity types (`Vector2Int`, `Color32`, etc.) throwing a raw `FormatException` or `OverflowException` when a component isn't a valid number for its type, e.g. a fraction for a `Vector2Int`. They now throw a `SerializationException`.
 * Fixed missing `XmlRequired` members not throwing.
 * Fixed XML dictionaries, Unity types and `Nullable<T>` values not round-tripping.
@@ -637,4 +653,5 @@ The following features are included in this first release:
 * JSON serialization
 * HTTP communication
 
+[ArenaDemo]: ./Docs/ArenaDemo.md
 [Logo]: ./Docs/Images/ImpossibleOddsLogo.png

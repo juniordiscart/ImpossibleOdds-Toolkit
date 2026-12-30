@@ -12,6 +12,10 @@ namespace ImpossibleOdds.Xml
 	/// Describes which parts of an XML element can be consumed when deserializing it into a given type,
 	/// so that everything else can be skipped while reading the XML data.
 	/// </summary>
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: caches of type information, which only changes with a domain reload.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	internal sealed class XmlFilterSchema
 	{
 		public enum FilterKind

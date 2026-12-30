@@ -1,10 +1,12 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Photon.WebRpc
 {
 	[AttributeUsage(AttributeTargets.Field)]
-	public sealed class WebRpcIndexAttribute : Attribute, ISequenceParameter
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class WebRpcIndexAttribute : PreserveAttribute, ISequenceParameter
 	{
 		public int Index { get; }
 

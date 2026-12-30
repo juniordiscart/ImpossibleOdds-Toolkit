@@ -126,6 +126,20 @@ namespace Tests
 		}
 
 		[Test]
+		public void ResetRestoresTheDefaultAutoInjectSetting()
+		{
+			// Without a domain reload, a value set during one Play session would otherwise carry into the next.
+			FieldInfo defaultField = typeof(GlobalDependencyScope).GetField("DefaultAutoInjectLoadedScenes", BindingFlags.Static | BindingFlags.NonPublic);
+			Assert.IsNotNull(defaultField, "The default auto-inject setting wasn't found.");
+			bool defaultValue = (bool)defaultField.GetValue(null);
+
+			GlobalDependencyScope.AutoInjectLoadedScenes = !defaultValue;
+			ResetGlobalScope();
+
+			Assert.AreEqual(defaultValue, GlobalDependencyScope.AutoInjectLoadedScenes);
+		}
+
+		[Test]
 		public void InstallersReceiveTheGlobalContainerInPriorityOrder()
 		{
 			installerCalls.Clear();

@@ -14,6 +14,8 @@ You can expect to find the following features in this toolkit:
 * [Photon - WebRPC Extensions](#photon---webrpc-extensions): a convenience framework when sending requests over Photon's multiplayer network to your custom web server.
 * [Addressables](#addressables): loading handles for Unity's Addressables package that can be yielded, awaited and disposed.
 
+To see most of these at work in a small game, open the [Arena Demo](#arena-demo) that comes with the toolkit.
+
 ## Installation
 
 Install the toolkit with Unity's Package Manager. Open _Window > Package Manager_, press the _+_ button, choose _Install package from git URL..._ and enter:
@@ -23,6 +25,14 @@ https://github.com/juniordiscart/ImpossibleOdds-Toolkit.git?path=/Assets/Impossi
 ```
 
 The package isn't at the root of the repository, so the `?path=` part is required. To install a specific version, add its tag at the end, e.g. `#v1.5.3` for the last version that supports Unity versions older than 6.0. You can also add the same URL to the `dependencies` in your project's `Packages/manifest.json`, under the name `com.impossibleodds.toolkit`.
+
+## Arena Demo
+
+The toolkit ships with a sample game: a small top-down arena shooter in which waves of enemies attack your hover tank. Its configuration is JSON, its saved data is XML, its screens and enemies are state machines, its gameplay runs on runnables, and its services reach their users through dependency injection. Press F1 while it runs to look under the hood.
+
+![Arena Demo][ArenaDemoImg]
+
+Open the `ArenaDemo` scene in the toolkit's `Samples/ArenaDemo` folder and press Play. It works with the Built-in render pipeline, URP and HDRP, and with either input system. Read more about what it shows and where [here][ArenaDemo].
 
 ## Core Utilities
 
@@ -150,6 +160,10 @@ For more details, check its documentation page [here][Weblink].
 
 Contributions are more than welcome! If you have ideas on how to improve the concepts or structure of this toolkit, have additional ideas for features to add, come across a bug, or want to let me know you're using this toolkit in your project, feel free to [get in touch][Contact]!
 
+## AI Disclosure
+
+Parts of this toolkit were developed with the help of AI coding assistants, including code reviews, bug fixes, tests, documentation and some assets in the Arena demo. All of it has been reviewed and tested by me.
+
 ## Unity Version
 
 Version 2.0 requires Unity 6.0 or newer. For older versions of Unity, use version 1.5.3 of this toolkit.
@@ -178,4 +192,6 @@ View the [update history][Changelog] of this package.
 [Serialization]: ./Docs/Serialization.md
 [Contact]: https://www.impossible-odds.net/support-request/
 [AgentSkills]: https://agentskills.io
+[ArenaDemo]: ./Docs/ArenaDemo.md
+[ArenaDemoImg]: ./Docs/Images/ArenaDemoGameplay.png
 [Logo]: ./Docs/Images/ImpossibleOddsLogo.png

@@ -568,7 +568,7 @@ MovieDatabase movieDB = new MovieDatabase();
 XmlProcessor.Deserialize(movieDB, xmlStr);
 ```
 
-**Note**: when the XML processor creates a new instance of a class itself, it does so without calling its constructor or running its field initializers. Members that are not present in the XML data will then have their default value, e.g. `null` for a list. Use the `OnXmlDeserialized` callback if such members need a value.
+**Note**: when the XML processor creates a new instance of a class itself, it uses the class's parameterless constructor, public or not, so members that are not present in the XML data keep the value of their field initializer. See [Creating Instances][CreatingInstances] for classes without a parameterless constructor.
 
 ## Errors
 
@@ -805,7 +805,12 @@ public class MovieDatabase
 }
 ```
 
+The [Arena Demo][ArenaDemo] that ships with the toolkit saves its settings as XML attributes and its high scores as a list of XML elements, and recovers from a damaged file.
+
+
 [Logo]: ./Images/ImpossibleOddsLogo.png
+[ArenaDemo]: ./ArenaDemo.md
 [BinaryFormatterInfo]: https://docs.microsoft.com/en-us/dotnet/standard/serialization/binary-serialization
 [AdvancedSerialization]: ./Serialization.md
 [AdvancedSerializationErrors]: ./Serialization.md#errors
+[CreatingInstances]: ./Serialization.md#creating-instances

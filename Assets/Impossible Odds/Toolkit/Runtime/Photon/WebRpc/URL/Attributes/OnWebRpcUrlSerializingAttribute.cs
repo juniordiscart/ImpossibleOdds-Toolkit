@@ -1,8 +1,10 @@
 using System;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Photon.WebRpc
 {
     [AttributeUsage(AttributeTargets.Method)]
-    public sealed class OnWebRpcUrlSerializingAttribute : Attribute
+    [UnityEngine.Scripting.RequireAttributeUsages]
+    public sealed class OnWebRpcUrlSerializingAttribute : PreserveAttribute
     { }
 }

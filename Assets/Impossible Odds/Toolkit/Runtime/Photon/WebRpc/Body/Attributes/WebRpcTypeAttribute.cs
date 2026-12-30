@@ -1,10 +1,12 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Photon.WebRpc
 {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct, AllowMultiple = true)]
-	public sealed class WebRpcTypeAttribute : Attribute, ILookupTypeResolutionParameter
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class WebRpcTypeAttribute : PreserveAttribute, ILookupTypeResolutionParameter
 	{
 		/// <inheritdoc />
 		public Type Target { get; }

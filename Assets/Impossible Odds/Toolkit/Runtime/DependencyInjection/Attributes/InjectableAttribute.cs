@@ -1,4 +1,5 @@
 ﻿using System;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.DependencyInjection
 {
@@ -6,6 +7,7 @@ namespace ImpossibleOdds.DependencyInjection
 	/// Defines that a class is injectable.
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Class)]
-	public sealed class InjectableAttribute : Attribute
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class InjectableAttribute : PreserveAttribute
 	{ }
 }

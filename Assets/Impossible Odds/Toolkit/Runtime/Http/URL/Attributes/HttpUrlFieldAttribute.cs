@@ -1,10 +1,12 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Http
 {
 	[AttributeUsage(AttributeTargets.Field)]
-	public sealed class HttpUrlFieldAttribute : Attribute, ILookupParameter<string>
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class HttpUrlFieldAttribute : PreserveAttribute, ILookupParameter<string>
 	{
 		object ILookupParameter.Key => Key;
 

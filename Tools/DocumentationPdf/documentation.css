@@ -1,0 +1,243 @@
+/*
+ * Layout of the combined documentation PDF, rendered by WeasyPrint.
+ * Pages are A4. Every document starts on a new page, with its title in the running header.
+ */
+
+@page {
+	size: A4;
+	margin: 22mm 18mm 20mm 18mm;
+
+	@top-right {
+		content: string(document-title);
+		font-size: 8pt;
+		color: #8a8f99;
+	}
+
+	@bottom-center {
+		content: counter(page);
+		font-size: 8pt;
+		color: #8a8f99;
+	}
+}
+
+@page cover {
+	margin: 0;
+
+	@top-right {
+		content: none;
+	}
+
+	@bottom-center {
+		content: none;
+	}
+}
+
+html {
+	font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+	font-size: 10pt;
+	line-height: 1.45;
+	color: #1f2328;
+}
+
+/* ---------- Cover ---------- */
+
+.cover {
+	page: cover;
+	height: 297mm;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	text-align: center;
+	background: #0a0e18;
+	color: #e6ebf5;
+}
+
+.cover-logo {
+	width: 32mm;
+	height: auto;
+	margin-bottom: 10mm;
+}
+
+.cover-title {
+	font-size: 26pt;
+	font-weight: bold;
+	margin: 0;
+}
+
+.cover-subtitle {
+	font-size: 16pt;
+	color: #ffc440;
+	margin: 4mm 0 0 0;
+}
+
+.cover-version {
+	font-size: 10pt;
+	color: #8c98b0;
+	margin: 12mm 0 0 0;
+}
+
+/* ---------- Table of contents ---------- */
+
+.toc {
+	break-before: page;
+}
+
+.toc ol {
+	list-style: none;
+	padding-left: 0;
+	margin: 0;
+}
+
+.toc ol ol {
+	padding-left: 6mm;
+	margin-bottom: 2mm;
+}
+
+.toc-document {
+	margin-top: 2.5mm;
+}
+
+.toc-document > a {
+	font-weight: bold;
+}
+
+.toc a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.toc a::after {
+	content: leader(".") target-counter(attr(href), page);
+	color: #8a8f99;
+	font-weight: normal;
+}
+
+/* ---------- Documents ---------- */
+
+.document {
+	break-before: page;
+}
+
+h1, h2, h3, h4, h5 {
+	line-height: 1.25;
+	break-after: avoid;
+}
+
+h1 {
+	string-set: document-title content();
+	font-size: 20pt;
+	border-bottom: 1px solid #d0d7de;
+	padding-bottom: 2mm;
+	margin-top: 0;
+}
+
+/* The toolkit logo in front of each document's title. */
+h1 img {
+	height: 0.9em;
+	width: auto;
+	vertical-align: -0.05em;
+	margin-right: 0.2em;
+}
+
+h2 {
+	font-size: 14pt;
+	border-bottom: 1px solid #eaeef2;
+	padding-bottom: 1mm;
+	margin-top: 8mm;
+}
+
+h3 {
+	font-size: 12pt;
+	margin-top: 6mm;
+}
+
+h4 {
+	font-size: 10.5pt;
+	margin-top: 5mm;
+}
+
+a {
+	color: #0969da;
+	text-decoration: none;
+}
+
+p, li {
+	orphans: 3;
+	widows: 3;
+}
+
+img {
+	max-width: 100%;
+	height: auto;
+}
+
+blockquote {
+	margin: 0 0 3mm 0;
+	padding: 0 4mm;
+	color: #59636e;
+	border-left: 3px solid #d0d7de;
+}
+
+table {
+	border-collapse: collapse;
+	width: 100%;
+	margin: 3mm 0;
+	font-size: 9pt;
+	break-inside: auto;
+}
+
+th, td {
+	border: 1px solid #d0d7de;
+	padding: 1.2mm 2mm;
+	text-align: left;
+	vertical-align: top;
+}
+
+th {
+	background: #f6f8fa;
+}
+
+tr {
+	break-inside: avoid;
+}
+
+/* ---------- Code ---------- */
+
+code {
+	font-family: Menlo, Monaco, "Courier New", monospace;
+	font-size: 0.88em;
+	background: #eff1f3;
+	border-radius: 3px;
+	padding: 0.1em 0.3em;
+}
+
+pre {
+	background: #f6f8fa;
+	border: 1px solid #e1e4e8;
+	border-radius: 4px;
+	padding: 3mm;
+	font-size: 8pt;
+	line-height: 1.4;
+	tab-size: 4;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+pre code {
+	background: none;
+	padding: 0;
+	font-size: inherit;
+}
+
+/* Pandoc's syntax highlighting classes. */
+code span.kw, code span.cf { color: #cf222e; }
+code span.dt { color: #8250df; }
+code span.dv, code span.bn, code span.fl, code span.cn { color: #0550ae; }
+code span.st, code span.ch, code span.ss, code span.vs { color: #0a3069; }
+code span.co, code span.do, code span.cv { color: #6e7781; font-style: italic; }
+code span.fu { color: #8250df; }
+code span.at { color: #953800; }
+code span.pp, code span.im { color: #cf222e; }
+code span.op { color: #1f2328; }
+code span.er, code span.al { color: #cf222e; font-weight: bold; }

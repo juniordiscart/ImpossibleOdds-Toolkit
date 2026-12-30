@@ -1,10 +1,12 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Http
 {
 
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
-	public sealed class HttpBodyArrayAttribute : Attribute, ISequenceTypeObject
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class HttpBodyArrayAttribute : PreserveAttribute, ISequenceTypeObject
 	{ }
 }

@@ -42,7 +42,7 @@ The following types of runners are predefined for you to use:
 * The `GlobalRunner` is available for the duration of the game and can be accessed from anywhere.
 * The `SceneRunner` is a per-scene runner that is available as long as the scene remains loaded.
 
-Every runner has `Add` and `Remove` methods for each kind of update, e.g. `AddUpdate` and `RemoveUpdate`. `AddForAllUpdates` and `RemoveFromAllUpdates` register or unregister an object for every kind of update it implements. Adding a runnable that's already registered has no effect.
+Every runner has `Add` and `Remove` methods for each kind of update, e.g. `AddUpdate` and `RemoveUpdate`. `AddForAllUpdates` and `RemoveFromAllUpdates` register or unregister an object for every kind of update it implements. Adding a runnable that's already registered has no effect. The `UpdateCount`, `FixedUpdateCount` and `LateUpdateCount` properties tell how many runnables are registered for each kind of update, e.g. for a debug display.
 
 Runnables can be added and removed at any time, also from within one of their update calls. A removed runnable isn't called anymore, while an added runnable receives its first call on the next update. When a runnable throws an exception, it is logged and the other runnables are still updated.
 
@@ -123,4 +123,9 @@ To create a custom runner object, there are several interfaces available to impl
 
 Apart from these interfaces, there's already a `Runner` class available that implements all of these, but lacks a proper lifetime context, so you are free to fill that in for any extra custom derived classes.
 
+## Example
+
+The [Arena Demo][ArenaDemo] that ships with the toolkit runs its gameplay as runnables on a custom runner, `GameplayRunner`. Pausing the game stops that one runner, while the menus keep running on the scene runner.
+
 [Logo]: ./Images/ImpossibleOddsLogo.png
+[ArenaDemo]: ./ArenaDemo.md

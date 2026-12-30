@@ -1,10 +1,12 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Photon.WebRpc
 {
 	[AttributeUsage(AttributeTargets.Field)]
-	public sealed class WebRpcUrlFieldAttribute : Attribute, ILookupParameter<string>
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class WebRpcUrlFieldAttribute : PreserveAttribute, ILookupParameter<string>
 	{
 		object ILookupParameter.Key => Key;
 

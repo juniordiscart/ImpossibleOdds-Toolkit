@@ -1,0 +1,63 @@
+{
+	"player": {
+		"maxHealth": 100,
+		"moveSpeed": 7.5,
+		"fireRate": 4,
+		"projectileSpeed": 22,
+		"damage": 10
+	},
+	"difficulties": [
+		{ "difficulty": "Easy", "enemyHealth": 0.75, "enemyDamage": 0.5, "scoreMultiplier": 0.5 },
+		{ "difficulty": "Normal", "enemyHealth": 1.0, "enemyDamage": 1.0, "scoreMultiplier": 1.0 },
+		{ "difficulty": "Hard", "enemyHealth": 1.5, "enemyDamage": 1.5, "scoreMultiplier": 2.0 }
+	],
+	"enemies": [
+		{
+			"id": "chaser",
+			"model": "Wedge",
+			"health": 20,
+			"speed": 5,
+			"contactDamage": 10,
+			"score": 10,
+			"behaviour": { "type": "chase", "turnRate": 240 }
+		},
+		{
+			"id": "orbiter",
+			"model": "Saucer",
+			"health": 30,
+			"speed": 4,
+			"contactDamage": 5,
+			"score": 20,
+			"behaviour": { "type": "orbit", "radius": 6, "fireInterval": 1.5, "projectileSpeed": 10 }
+		},
+		{
+			"id": "rammer",
+			"model": "Ram",
+			"health": 60,
+			"speed": 3,
+			"contactDamage": 25,
+			"score": 30,
+			"behaviour": { "type": "dash", "windUp": 0.8, "dashSpeed": 18, "cooldown": 2.5 }
+		}
+	],
+	"waves": [
+		{ "delay": 2, "spawns": [ ["chaser", 6, 0.4] ] },
+		{ "delay": 2, "spawns": [ ["chaser", 8, 0.3], ["orbiter", 2, 1.0] ] },
+		{ "delay": 2, "spawns": [ ["chaser", 6, 0.3], ["rammer", 2, 1.5] ] },
+		{ "delay": 2, "spawns": [ ["orbiter", 4, 0.8], ["chaser", 10, 0.25] ] },
+		{ "delay": 3, "spawns": [ ["rammer", 4, 1.0], ["orbiter", 3, 1.0], ["chaser", 12, 0.2] ] }
+	],
+	"endless": {
+		"healthGrowthPerWave": 0.12,
+		"extraSpawnsPerWave": 2
+	},
+	"upgrades": [
+		{ "type": "stat", "id": "damage", "stat": "Damage", "amount": 0.25 },
+		{ "type": "stat", "id": "speed", "stat": "MoveSpeed", "amount": 0.15 },
+		{ "type": "stat", "id": "fireRate", "stat": "FireRate", "amount": 0.2 },
+		{ "type": "stat", "id": "health", "stat": "MaxHealth", "amount": 0.25 },
+		{ "type": "multiShot", "id": "spread", "extraProjectiles": 2, "spreadAngle": 15 },
+		{ "type": "pierce", "id": "pierce", "extraHits": 1 },
+		{ "type": "heal", "id": "repair", "amount": 40 }
+	]
+}

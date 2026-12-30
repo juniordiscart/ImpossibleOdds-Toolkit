@@ -1,9 +1,11 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Xml
 {
-	public abstract class AbstractXmlMemberAttribute : Attribute, ILookupParameter<string>
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public abstract class AbstractXmlMemberAttribute : PreserveAttribute, ILookupParameter<string>
 	{
 		public string Key { get; set; } = string.Empty;
 

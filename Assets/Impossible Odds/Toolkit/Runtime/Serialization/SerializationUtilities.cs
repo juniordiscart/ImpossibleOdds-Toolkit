@@ -11,6 +11,10 @@ using ImpossibleOdds.Serialization.Caching;
 
 namespace ImpossibleOdds.Serialization
 {
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: caches of type information, which only changes with a domain reload.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public static class SerializationUtilities
 	{
 		private static readonly ConcurrentDictionary<Type, object> DefaultValueCache = new ConcurrentDictionary<Type, object>();
@@ -20,10 +24,12 @@ namespace ImpossibleOdds.Serialization
 		private static readonly ConcurrentDictionary<Type, bool> AnonymousTypeCache = new ConcurrentDictionary<Type, bool>();
 		private static readonly ConcurrentDictionary<Type, Type> SequenceInstanceTypeCache = new ConcurrentDictionary<Type, Type>();
 		private static readonly ConcurrentDictionary<Type, Type> LookupInstanceTypeCache = new ConcurrentDictionary<Type, Type>();
+		private static readonly ConcurrentDictionary<Type, bool> ParameterlessConstructorCache = new ConcurrentDictionary<Type, bool>();
 
 		// Kept in fields, so that looking up a cached instance type doesn't allocate a delegate on every call.
 		private static readonly Func<Type, Type> ResolveSequenceInstanceTypeFunc = ResolveSequenceInstanceType;
 		private static readonly Func<Type, Type> ResolveLookupInstanceTypeFunc = ResolveLookupInstanceType;
+		private static readonly Func<Type, bool> CanCreateWithParameterlessConstructorFunc = CanCreateWithParameterlessConstructor;
 
 		private static readonly HashSet<Type> SequenceInterfaceDefinitions = new HashSet<Type>() { typeof(IList<>), typeof(ICollection<>), typeof(IEnumerable<>), typeof(IReadOnlyList<>), typeof(IReadOnlyCollection<>) };
 		private static readonly HashSet<Type> LookupInterfaceDefinitions = new HashSet<Type>() { typeof(IDictionary<,>), typeof(IReadOnlyDictionary<,>) };
@@ -155,13 +161,15 @@ namespace ImpossibleOdds.Serialization
 
 		/// <summary>
 		/// Creates a new instance of the requested type, to be filled in with data.
-		/// Reference types are created uninitialized: none of their constructors and field initializers run.
+		/// Reference types are created with their parameterless constructor, public or not, so that their field initializers
+		/// provide the values that are missing in the data. A reference type without a parameterless constructor is created
+		/// uninitialized: none of its constructors and field initializers run.
 		/// Value types are created with their parameterless constructor, if they define one, and are the default value otherwise.
 		/// A nullable type gives null.
 		/// </summary>
 		/// <param name="instanceType">The type to create an instance of.</param>
 		/// <returns>Instance of the requested type.</returns>
-		/// <exception cref="SerializationException">No instance can be created of the requested type.</exception>
+		/// <exception cref="SerializationException">No instance can be created of the requested type, or its constructor threw an exception.</exception>
 		public static object CreateInstance(Type instanceType)
 		{
 			instanceType.ThrowIfNull(nameof(instanceType));
@@ -186,7 +194,30 @@ namespace ImpossibleOdds.Serialization
 				throw new SerializationException($"Cannot create instance of type {instanceType.Name} because its size is fixed when it is created.");
 			}
 
-			return instanceType.IsValueType ? Activator.CreateInstance(instanceType, true) : FormatterServices.GetUninitializedObject(instanceType);
+			if (instanceType.IsValueType)
+			{
+				return Activator.CreateInstance(instanceType, true);
+			}
+
+			if (!ParameterlessConstructorCache.GetOrAdd(instanceType, CanCreateWithParameterlessConstructorFunc))
+			{
+				return FormatterServices.GetUninitializedObject(instanceType);
+			}
+
+			try
+			{
+				// Activator caches the constructor, where invoking the ConstructorInfo allocates on each call.
+				return Activator.CreateInstance(instanceType, true);
+			}
+			catch (TargetInvocationException e) when (e.InnerException != null)
+			{
+				if ((e.InnerException is SerializationException) || (e.InnerException is OperationCanceledException))
+				{
+					ExceptionDispatchInfo.Capture(e.InnerException).Throw();
+				}
+
+				throw new SerializationException($"The constructor of type {instanceType.Name} threw an exception: {e.InnerException.Message}", e.InnerException);
+			}
 		}
 
 		/// <summary>
@@ -752,6 +783,7 @@ namespace ImpossibleOdds.Serialization
 			AnonymousTypeCache.Clear();
 			SequenceInstanceTypeCache.Clear();
 			LookupInstanceTypeCache.Clear();
+			ParameterlessConstructorCache.Clear();
 			TypeReflectionUtilities.ClearCache();
 			CachesCleared?.Invoke();
 		}

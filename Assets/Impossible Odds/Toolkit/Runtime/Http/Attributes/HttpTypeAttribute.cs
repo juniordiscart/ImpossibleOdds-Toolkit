@@ -1,10 +1,12 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Http
 {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct, AllowMultiple = true)]
-	public sealed class HttpTypeAttribute : Attribute, ILookupTypeResolutionParameter
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class HttpTypeAttribute : PreserveAttribute, ILookupTypeResolutionParameter
 	{
 		/// <inheritdoc />
 		public Type Target { get; }

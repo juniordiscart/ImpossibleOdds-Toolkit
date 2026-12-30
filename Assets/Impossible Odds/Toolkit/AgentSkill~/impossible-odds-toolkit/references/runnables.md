@@ -41,7 +41,7 @@ public class Cooldown : IRunnable
 
 Pick the scene runner for anything that belongs to a level, so it stops with the level. Pick the global runner for services that outlive scenes.
 
-Each update kind has its own add and remove methods: `AddUpdate`/`RemoveUpdate`, `AddFixedUpdate`/`RemoveFixedUpdate`, `AddLateUpdate`/`RemoveLateUpdate`. `AddForAllUpdates(obj)` and `RemoveFromAllUpdates(obj)` register for every kind the object implements. Adding an object that's already registered does nothing.
+Each update kind has its own add and remove methods: `AddUpdate`/`RemoveUpdate`, `AddFixedUpdate`/`RemoveFixedUpdate`, `AddLateUpdate`/`RemoveLateUpdate`. `AddForAllUpdates(obj)` and `RemoveFromAllUpdates(obj)` register for every kind the object implements. Adding an object that's already registered does nothing. `UpdateCount`, `FixedUpdateCount` and `LateUpdateCount` give the number of registered runnables per update kind.
 
 ```cs
 public class Turret : MonoBehaviour

@@ -708,9 +708,10 @@ public class Veterinary
 }
 ```
 
-Check out the JSON sample scene to see this tool in action!
+The [Arena Demo][ArenaDemo] that ships with the toolkit loads its whole game configuration from JSON, with type information, compact arrays and required values, and reloads it while the game runs.
 
 [Logo]: ./Images/ImpossibleOddsLogo.png
+[ArenaDemo]: ./ArenaDemo.md
 [AdvancedSerialization]: ./Serialization.md
 [AdvancedSerializationNull]: ./Serialization.md#null-values
 [AdvancedSerializationErrors]: ./Serialization.md#errors

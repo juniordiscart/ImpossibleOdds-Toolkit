@@ -4,6 +4,10 @@ using UnityEngine.SceneManagement;
 
 namespace ImpossibleOdds.Runnables
 {
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: runners remove themselves when they're destroyed, which happens when Play Mode exits.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public class SceneRunner : Runner
 	{
 		private static readonly Dictionary<Scene, SceneRunner> SceneRunners = new Dictionary<Scene, SceneRunner>();

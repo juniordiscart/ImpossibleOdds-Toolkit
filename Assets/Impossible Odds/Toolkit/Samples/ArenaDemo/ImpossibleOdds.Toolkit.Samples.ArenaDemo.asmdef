@@ -1,0 +1,29 @@
+{
+    "name": "ImpossibleOdds.Toolkit.Samples.ArenaDemo",
+    "rootNamespace": "ImpossibleOdds.Samples.ArenaDemo",
+    "references": [
+        "ImpossibleOdds.Core",
+        "ImpossibleOdds.DependencyInjection",
+        "ImpossibleOdds.Runnables",
+        "ImpossibleOdds.StateMachines",
+        "ImpossibleOdds.Serialization",
+        "ImpossibleOdds.Json",
+        "ImpossibleOdds.Xml",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0.0",
+            "define": "ARENA_DEMO_INPUT_SYSTEM"
+        }
+    ],
+    "noEngineReferences": false
+}

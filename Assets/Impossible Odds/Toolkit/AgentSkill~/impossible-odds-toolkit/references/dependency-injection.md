@@ -94,7 +94,7 @@ public static class GameInstaller
 }
 ```
 
-- By default, the global scope injects every scene that's loaded (after `Awake`, before `Start`). This can be turned off in _Project Settings > Impossible Odds_, or at runtime with `GlobalDependencyScope.AutoInjectLoadedScenes`.
+- By default, the global scope injects every scene that's loaded (after `Awake`, before `Start`). This can be turned off in _Project Settings > Impossible Odds_, or at runtime with `GlobalDependencyScope.AutoInjectLoadedScenes`, which goes back to its default at the start of every Play Mode session.
 - The global container: `GlobalDependencyScope.GlobalScope.DependencyContainer`.
 - Its automatic creation can be turned off in _Project Settings > Impossible Odds_ (`IMPOSSIBLE_ODDS_DEPENDENCY_INJECTION_DISABLE_GLOBAL_SCOPE_INITIALIZATION`). It's then created by `GlobalDependencyScope.Initialize()` or the first access to `GlobalScope`. `GlobalDependencyScope.Exists` checks without creating it. Scenes loaded before it exists aren't injected by it.
 - A custom global container comes from a static method marked `[GlobalContainerProvider]` that returns an `IDependencyContainer`. The highest priority wins.

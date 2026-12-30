@@ -1,10 +1,12 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Json
 {
 	[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
-	public sealed class JsonFieldAttribute : Attribute, ILookupParameter<string>, INullValueHandlingParameter
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class JsonFieldAttribute : PreserveAttribute, ILookupParameter<string>, INullValueHandlingParameter
 	{
 		/// <inheritdoc />
 		object ILookupParameter.Key => Key;

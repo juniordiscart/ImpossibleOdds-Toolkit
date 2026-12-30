@@ -200,6 +200,114 @@ namespace ImpossibleOdds.Runnables.Tests
 			Assert.DoesNotThrow(() => runner.RemoveFromAllUpdates(runnable));
 		}
 
+		[Test]
+		public void Count_FollowsAddAndRemove_OnlyForThatPhase([Values] Phase phase)
+		{
+			CallbackRunnable first = new CallbackRunnable();
+			CallbackRunnable second = new CallbackRunnable();
+			AssertPhaseCounts(0, 0, 0);
+
+			Add(phase, first);
+			Add(phase, second);
+			Add(phase, first);
+			Assert.AreEqual(2, Count(phase));
+			Assert.AreEqual(2, runner.UpdateCount + runner.FixedUpdateCount + runner.LateUpdateCount);
+
+			Remove(phase, first);
+			Remove(phase, first);
+			Assert.AreEqual(1, Count(phase));
+
+			Remove(phase, second);
+			AssertPhaseCounts(0, 0, 0);
+		}
+
+		[Test]
+		public void Count_AddForAllUpdates_CountsEachImplementedPhase()
+		{
+			runner.AddForAllUpdates(new UpdateAndLateRunnable());
+
+			AssertPhaseCounts(1, 0, 1);
+		}
+
+		[Test]
+		public void Count_RunnableRemovedDuringUpdate_IsNotCountedAnymore([Values] Phase phase)
+		{
+			CallbackRunnable first = new CallbackRunnable();
+			CallbackRunnable second = new CallbackRunnable();
+			int countSeenDuringUpdate = -1;
+			first.SetCallback(phase, () =>
+			{
+				Remove(phase, first);
+				countSeenDuringUpdate = Count(phase);
+			});
+			Add(phase, first);
+			Add(phase, second);
+
+			Tick(phase);
+
+			Assert.AreEqual(1, countSeenDuringUpdate);
+			Assert.AreEqual(1, Count(phase));
+		}
+
+		[Test]
+		public void Count_RunnableAddedDuringUpdate_IsCountedRightAway()
+		{
+			CallbackRunnable first = new CallbackRunnable();
+			CallbackRunnable added = new CallbackRunnable();
+			int countSeenDuringUpdate = -1;
+			first.SetCallback(Phase.Update, () =>
+			{
+				runner.AddUpdate(added);
+				countSeenDuringUpdate = runner.UpdateCount;
+			});
+			runner.AddUpdate(first);
+
+			runner.TickUpdate();
+
+			Assert.AreEqual(2, countSeenDuringUpdate);
+			Assert.AreEqual(2, runner.UpdateCount);
+		}
+
+		[Test]
+		public void Count_RunnableRemovedAndAddedAgainDuringUpdate_IsCountedOnce()
+		{
+			CallbackRunnable first = new CallbackRunnable();
+			first.SetCallback(Phase.Update, () =>
+			{
+				runner.RemoveUpdate(first);
+				runner.AddUpdate(first);
+			});
+			runner.AddUpdate(first);
+
+			runner.TickUpdate();
+			runner.TickUpdate();
+
+			Assert.AreEqual(1, runner.UpdateCount);
+			Assert.AreEqual(2, first.GetCount(Phase.Update));
+		}
+
+		private int Count(Phase phase)
+		{
+			switch (phase)
+			{
+				case Phase.Update:
+					return runner.UpdateCount;
+				case Phase.FixedUpdate:
+					return runner.FixedUpdateCount;
+				case Phase.LateUpdate:
+					return runner.LateUpdateCount;
+				default:
+					throw new ArgumentOutOfRangeException(nameof(phase), phase, null);
+			}
+		}
+
+		private void AssertPhaseCounts(int update, int fixedUpdate, int lateUpdate)
+		{
+			Assert.AreEqual(update, runner.UpdateCount, "Update");
+			Assert.AreEqual(fixedUpdate, runner.FixedUpdateCount, "FixedUpdate");
+			Assert.AreEqual(lateUpdate, runner.LateUpdateCount, "LateUpdate");
+		}
+
 		private void Add(Phase phase, CallbackRunnable runnable)
 		{
 			switch (phase)

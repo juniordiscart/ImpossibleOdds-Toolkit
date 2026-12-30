@@ -11,6 +11,21 @@ namespace ImpossibleOdds.Runnables
 		private readonly RunnableCollection<IFixedRunnable> fixedRunnables = new RunnableCollection<IFixedRunnable>();
 		private readonly RunnableCollection<ILateRunnable> lateRunnables = new RunnableCollection<ILateRunnable>();
 
+		/// <summary>
+		/// The number of runnables registered for Update. A runnable removed during an update isn't counted anymore.
+		/// </summary>
+		public int UpdateCount => runnables.Count;
+
+		/// <summary>
+		/// The number of runnables registered for FixedUpdate. A runnable removed during an update isn't counted anymore.
+		/// </summary>
+		public int FixedUpdateCount => fixedRunnables.Count;
+
+		/// <summary>
+		/// The number of runnables registered for LateUpdate. A runnable removed during an update isn't counted anymore.
+		/// </summary>
+		public int LateUpdateCount => lateRunnables.Count;
+
 		/// <inheritdoc />
 		public void AddUpdate(IRunnable runnable)
 		{
@@ -186,6 +201,10 @@ namespace ImpossibleOdds.Runnables
 		/// Holds the runnables of one kind of update. Runnables can be added and removed while the collection is
 		/// being invoked: a removed runnable isn't called anymore, an added one is called from the next invocation on.
 		/// </summary>
+#if UNITY_6000_5_OR_NEWER
+		// Not reset when entering Play Mode without a domain reload: constant data, the same in every Play session.
+		[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 		private sealed class RunnableCollection<T>
 		where T : class
 		{
@@ -194,6 +213,12 @@ namespace ImpossibleOdds.Runnables
 			private readonly List<T> items = new List<T>();
 			private int invocationDepth = 0;
 			private bool hasRemovedItems = false;
+			private int count = 0;
+
+			/// <summary>
+			/// The number of registered items, without the slots of items removed during an invocation.
+			/// </summary>
+			public int Count => count;
 
 			public bool Add(T item)
 			{
@@ -203,6 +228,7 @@ namespace ImpossibleOdds.Runnables
 				}
 
 				items.Add(item);
+				count++;
 				return true;
 			}
 
@@ -225,6 +251,7 @@ namespace ImpossibleOdds.Runnables
 					items.RemoveAt(index);
 				}
 
+				count--;
 				return true;
 			}
 

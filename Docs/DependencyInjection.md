@@ -210,7 +210,7 @@ You can create multiple such methods spread across your project if your resource
 
 Now that global resources have been installed, each time a scene is loaded, it will scan that scene and inject any component that requires its resources.
 
-**Important note**: the global dependency scope will, by default, inject each newly loaded scene. This may have an impact on loading times or be a cause of frame drops when a scene is streamed in. You can disable the automatic injection process in the Impossible Odds project settings panel. Alternatively, if you want to control this behaviour at runtime, the global scope exposes the static `AutoInjectLoadedScenes` property to turn this feature on/off. The global scope's `Inject` method injects the currently active scene. To inject any other loaded scene afterwards, use the global container directly:
+**Important note**: the global dependency scope will, by default, inject each newly loaded scene. This may have an impact on loading times or be a cause of frame drops when a scene is streamed in. You can disable the automatic injection process in the Impossible Odds project settings panel. Alternatively, if you want to control this behaviour at runtime, the global scope exposes the static `AutoInjectLoadedScenes` property to turn this feature on/off. It's set back to its default at the start of every Play Mode session, also when domain reloading is disabled. The global scope's `Inject` method injects the currently active scene. To inject any other loaded scene afterwards, use the global container directly:
 
 ```cs
 IDependencyContainer globalContainer = GlobalDependencyScope.GlobalScope.DependencyContainer;
@@ -447,9 +447,7 @@ The window shows a row for each injected object, with below it the members it re
 
 ## Example
 
-Check out the dependency injection sample scene for a hands-on example!
-
-![Dependency Injection Sample][SampleImg]
+The [Arena Demo][ArenaDemo] that ships with the toolkit binds all of its services in one scene installer, `ArenaInstaller`, stacks a container for each run on top of the scene's container, and swaps its input implementation depending on the project's input system. Its Under the Hood overlay (F1) lists every binding and where it was registered.
 
 [Logo]: ./Images/ImpossibleOddsLogo.png
-[SampleImg]: ./Images/DependencyInjectionSample.png
+[ArenaDemo]: ./ArenaDemo.md

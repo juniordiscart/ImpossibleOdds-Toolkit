@@ -2,6 +2,10 @@
 
 namespace ImpossibleOdds.Runnables
 {
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: the runner is destroyed when Play Mode exits, after which a new one is created on demand.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public class GlobalRunner : Runner
 	{
 		private static GlobalRunner globalRunner;

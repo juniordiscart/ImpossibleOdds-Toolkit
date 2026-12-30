@@ -1,4 +1,5 @@
 ﻿using System;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.DependencyInjection
 {
@@ -8,7 +9,8 @@ namespace ImpossibleOdds.DependencyInjection
 	/// will be invoked to provide the dependency container.
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
-	public sealed class GlobalContainerProviderAttribute : Attribute
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class GlobalContainerProviderAttribute : PreserveAttribute
 	{
 		public int Priority { get; }
 

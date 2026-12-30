@@ -71,7 +71,7 @@ namespace Tests
 		[JsonObject]
 		public class CallbackBase
 		{
-			// Deserialization does not run constructors or field initializers.
+			// Kept lazy, so that it also works for instances created without a constructor.
 			private List<string> calls;
 
 			public List<string> Calls => calls ?? (calls = new List<string>());

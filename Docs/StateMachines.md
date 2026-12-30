@@ -264,7 +264,7 @@ anyStateMachine.MoveToState(TrafficLightStateKey.Red);
 
 ## Example
 
-Below is the traffic light example in full. The toolkit's `Samples/StateMachines` folder holds a working version of it, which sets up its transitions from a list in the inspector instead.
+Below is the traffic light example in full. For a larger example, the [Arena Demo][ArenaDemo] that ships with the toolkit runs its screens as a state machine, and gives every enemy a small state machine of its own.
 
 ```cs
 public enum TrafficLightStateKey
@@ -409,4 +409,5 @@ public class TrafficLight : MonoBehaviour
 ```
 
 [Logo]: ./Images/ImpossibleOddsLogo.png
+[ArenaDemo]: ./ArenaDemo.md
 [Runnables]: ./Runnables.md

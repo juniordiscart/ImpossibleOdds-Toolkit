@@ -4,6 +4,7 @@ using ImpossibleOdds.Serialization;
 namespace ImpossibleOdds.Xml
 {
 	[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+	[UnityEngine.Scripting.RequireAttributeUsages]
 	public sealed class XmlElementAttribute : AbstractXmlMemberAttribute, INullValueHandlingParameter
 	{
 		/// <summary>

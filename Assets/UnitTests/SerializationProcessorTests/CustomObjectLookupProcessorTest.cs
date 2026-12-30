@@ -96,7 +96,7 @@ namespace Tests
 
 			private void Log(string call)
 			{
-				// Deserialized instances are created without running field initializers.
+				// Kept lazy, so that it also works for instances created without a constructor.
 				Calls ??= new List<string>();
 				Calls.Add(call);
 			}

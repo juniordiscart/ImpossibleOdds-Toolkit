@@ -57,7 +57,7 @@ The object passed to `Serialize` must have `[XmlObject]`, otherwise a `Serializa
 - **Null** `[XmlElement]`, `[XmlListElement]` and `[XmlCData]` members, list entries and dictionary values are written as `xsi:nil="true"` and read back as `null` (clearing an existing value). An empty element without `xsi:nil` reads as an empty value (for example `""`). To leave null members out instead: `new XmlSerializationDefinition { NullValueHandling = NullValueHandling.Ignore }`, or per member `[XmlElement(NullValueHandling = NullValueHandling.Ignore)]`. Null `[XmlAttribute]` members are always left out (an attribute can't hold null); a required one throws when writing. A nil element for an `int` member throws.
 - `Nullable<T>` members are supported.
 - **Nested lists** (`List<List<int>>`): `[XmlListElement("Grid", "Row", "Cell")]` (or `EntryName = "Row", NestedEntryNames = new[] { "Cell" }`) names the entries per level. A named level is checked when reading; an unnamed level (`null`, empty, or beyond the given names) keeps its written names and accepts any name. `EntryName` defaults to `Entry`, so the outer level is checked unless it's set to `null`. There is no separate nested-list attribute.
-- **Custom list types** (a class implementing `IList`, e.g. `class Season : List<string>`): mark the type with `[XmlList(EntryName = "Episode")]`. Its `[XmlAttribute]` members become attributes of the list element; any other member attribute throws an `XmlException`. `[XmlType]` on a custom list must not use `SetAsElement`. Unlike other objects, custom lists are created with their parameterless constructor.
+- **Custom list types** (a class implementing `IList`, e.g. `class Season : List<string>`): mark the type with `[XmlList(EntryName = "Episode")]`. Its `[XmlAttribute]` members become attributes of the list element; any other member attribute throws an `XmlException`. `[XmlType]` on a custom list must not use `SetAsElement`. Like other objects, custom lists are created with their parameterless constructor.
 - **CDATA:** a `string` is written as is, and a `byte[]` as Base64. Any other type goes through `BinaryFormatter`, which is insecure and obsolete. Convert other data to `string` or `byte[]` yourself, for example in a serialization callback.
 
 ## Serializing and deserializing
@@ -121,8 +121,8 @@ public class Movie : Production
 [OnXmlDeserialized]
 private void OnDeserialized(XElement element)
 {
-	// Constructors don't run on deserialized objects.
-	items ??= new List<InventoryItem>();
+	// Derive values that aren't part of the data, e.g. a lookup.
+	itemsById = items.ToDictionary(i => i.Id);
 }
 ```
 
@@ -153,7 +153,7 @@ options.SerializationDefinition = new XmlSerializationDefinition();
 
 ## Pitfalls
 
-- **Deserialized objects are created without a constructor or field initializers.** A member missing from the XML is `null`/`0` even if it has an initializer. Use `[OnXmlDeserialized]` to fill in defaults, or deserialize into your own instance.
+- **Deserialized objects are created with their parameterless constructor**, public or not, so a member missing from the XML keeps its field initializer. A class without one is created uninitialized (`null`/`0`): use `[OnXmlDeserialized]` to fill in defaults.
 - Unmarked types and members are skipped silently. The root type must have `[XmlObject]`.
 - `[XmlAttribute]` on a list or complex object doesn't work. Use `[XmlElement]` or `[XmlListElement]`.
 - Name clashes with `System.Xml.Serialization` attributes, as described at the top.

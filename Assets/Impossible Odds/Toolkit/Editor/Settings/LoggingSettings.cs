@@ -8,6 +8,10 @@ using UnityEngine.UIElements;
 
 namespace ImpossibleOdds.Settings
 {
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: caches of type information, which only changes with a domain reload.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public class LoggingSettings : IProjectSetting
 	{
 		private static readonly string[] EditorLoggingLevelSymbols = new string[]

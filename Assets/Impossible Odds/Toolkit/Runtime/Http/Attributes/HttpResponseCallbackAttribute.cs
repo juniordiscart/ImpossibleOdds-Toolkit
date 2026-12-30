@@ -4,6 +4,7 @@ using ImpossibleOdds.Weblink;
 namespace ImpossibleOdds.Http
 {
 	[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+	[UnityEngine.Scripting.RequireAttributeUsages]
 	public sealed class HttpResponseCallbackAttribute : WeblinkResponseCallbackAttribute
 	{
 		public HttpResponseCallbackAttribute(Type responseType)

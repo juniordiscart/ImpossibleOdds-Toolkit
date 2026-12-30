@@ -5,6 +5,10 @@ using ImpossibleOdds.Weblink.Caching;
 
 namespace ImpossibleOdds.Weblink
 {
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: caches of type information, which only changes with a domain reload.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public static class WeblinkUtilities
 	{
 		private static readonly ConcurrentDictionary<Type, IWeblinkReflectionMap> TypeMapCache = new ConcurrentDictionary<Type, IWeblinkReflectionMap>();
@@ -13,6 +17,10 @@ namespace ImpossibleOdds.Weblink
 		/// Request-to-response type mapping, kept separately per association attribute type,
 		/// so that a request type carrying several association attributes resolves correctly for each of them.
 		/// </summary>
+#if UNITY_6000_5_OR_NEWER
+		// Not reset when entering Play Mode without a domain reload: caches of type information, which only changes with a domain reload.
+		[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 		private static class ResponseTypeCache<TResponseAssocAttr>
 		where TResponseAssocAttr : WeblinkResponseAttribute
 		{

@@ -9,6 +9,10 @@ namespace ImpossibleOdds.DependencyInjection.Editor
 	/// A tracer that was set by other code is kept: both receive the events through a <see cref="CompositeInjectionTracer"/>.
 	/// </summary>
 	[InitializeOnLoad]
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: editor state that follows Play Mode changes itself.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public static class InjectionRecorderSession
 	{
 		private const string RecordingKey = "ImpossibleOdds.DependencyInjection.Recording";

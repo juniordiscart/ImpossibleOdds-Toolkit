@@ -1,4 +1,5 @@
 using System;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Xml
 {
@@ -7,7 +8,8 @@ namespace ImpossibleOdds.Xml
 	/// Its entries are written as child elements, and its members marked with XmlAttribute as attributes of the list element.
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
-	public sealed class XmlListAttribute : Attribute
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class XmlListAttribute : PreserveAttribute
 	{
 		public const string DefaultListEntryName = "Entry";
 

@@ -1,10 +1,12 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Xml
 {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct, AllowMultiple = true)]
-	public sealed class XmlTypeAttribute : Attribute, ITypeResolutionParameter
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class XmlTypeAttribute : PreserveAttribute, ITypeResolutionParameter
 	{
 		/// <inheritdoc />
 		public Type Target { get; }

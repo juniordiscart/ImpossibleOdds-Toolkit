@@ -12,6 +12,10 @@ namespace ImpossibleOdds.DependencyInjection
 	/// <summary>
 	/// A dependency injection scope that manages resources that are global to the project.
 	/// </summary>
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: reset by ResetGlobalScope at the start of every Play session.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public class GlobalDependencyScope : IDependencyScope
 	{
 		#region Static
@@ -31,12 +35,14 @@ namespace ImpossibleOdds.DependencyInjection
 
 		/// <summary>
 		/// Defines whether the global scope should inject its resources when a scene has been loaded.
+		/// It's set back to its default at the start of every Play session.
 		/// </summary>
-		public static bool AutoInjectLoadedScenes { get; set; }
+		public static bool AutoInjectLoadedScenes { get; set; } = DefaultAutoInjectLoadedScenes;
+
 #if IMPOSSIBLE_ODDS_DEPENDENCY_INJECTION_DISABLE_GLOBAL_AUTO_INJECT
-			= false;
+		private const bool DefaultAutoInjectLoadedScenes = false;
 #else
-			= true;
+		private const bool DefaultAutoInjectLoadedScenes = true;
 #endif
 
 		/// <summary>
@@ -71,11 +77,12 @@ namespace ImpossibleOdds.DependencyInjection
 #endif
 
 		/// <summary>
-		/// Starts every Play Mode session without a global scope, also when domain reloading is disabled.
+		/// Starts every Play Mode session without a global scope and with the default auto-inject setting, also when domain reloading is disabled.
 		/// </summary>
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 		private static void ResetGlobalScope()
 		{
+			AutoInjectLoadedScenes = DefaultAutoInjectLoadedScenes;
 			if (globalScope != null)
 			{
 				SceneManager.sceneLoaded -= globalScope.OnSceneLoaded;

@@ -4,6 +4,7 @@ using ImpossibleOdds.Weblink;
 namespace ImpossibleOdds.Photon.WebRpc
 {
 	[AttributeUsage(AttributeTargets.Method)]
+	[UnityEngine.Scripting.RequireAttributeUsages]
 	public sealed class WebRpcResponseCallbackAttribute : WeblinkResponseCallbackAttribute
 	{
 		public WebRpcResponseCallbackAttribute(Type responseType)

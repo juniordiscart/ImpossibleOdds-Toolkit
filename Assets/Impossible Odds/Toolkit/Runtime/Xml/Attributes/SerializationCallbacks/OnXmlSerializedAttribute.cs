@@ -1,8 +1,10 @@
 ﻿using System;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Xml
 {
 	[AttributeUsage(AttributeTargets.Method)]
-	public sealed class OnXmlSerializedAttribute : Attribute
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class OnXmlSerializedAttribute : PreserveAttribute
 	{ }
 }

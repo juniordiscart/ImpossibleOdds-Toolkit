@@ -9,6 +9,10 @@ namespace ImpossibleOdds.Runnables
 	/// Decides whether runners can be created: only in Play Mode, and not while the application is quitting.
 	/// A runner created outside of Play Mode is never updated, and one created while quitting is left behind.
 	/// </summary>
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: reset by Initialize at the start of every Play session.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	internal static class RunnerLifetime
 	{
 		/// <summary>

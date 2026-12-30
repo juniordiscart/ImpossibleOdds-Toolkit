@@ -1,9 +1,11 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Json
 {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
-	public sealed class JsonArrayAttribute : Attribute, ISequenceTypeObject
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class JsonArrayAttribute : PreserveAttribute, ISequenceTypeObject
 	{ }
 }

@@ -82,6 +82,7 @@ namespace ImpossibleOdds.Xml
 				typeof(short),
 				typeof(int),
 				typeof(long),
+				typeof(float),
 				typeof(double),
 				typeof(bool),
 				typeof(string),

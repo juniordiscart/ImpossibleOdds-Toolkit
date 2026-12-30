@@ -1,0 +1,35 @@
+/*
+ * Changes for the continuous PDF (--continuous): everything on one long page, without page breaks,
+ * running headers or page numbers. It's added after documentation.css, so its rules win.
+ * __PAGE_HEIGHT__ is filled in by render_continuous.py once it knows how tall the content is.
+ */
+
+@page {
+	size: 210mm __PAGE_HEIGHT__;
+	margin: 15mm 18mm;
+
+	@top-right {
+		content: none;
+	}
+
+	@bottom-center {
+		content: none;
+	}
+}
+
+.cover {
+	page: auto;
+	height: auto;
+	padding: 40mm 0;
+	border-radius: 4px;
+}
+
+.toc, .document {
+	break-before: auto;
+	margin-top: 16mm;
+}
+
+/* There are no page numbers to point at, so the contents are just links. */
+.toc a::after {
+	content: none;
+}

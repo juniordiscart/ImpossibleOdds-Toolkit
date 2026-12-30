@@ -1,9 +1,11 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Photon.WebRpc
 {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
-	public sealed class WebRpcObjectAttribute : Attribute, ILookupTypeObject
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class WebRpcObjectAttribute : PreserveAttribute, ILookupTypeObject
 	{ }
 }

@@ -11,6 +11,10 @@ using ImpossibleOdds.Serialization.Caching;
 
 namespace ImpossibleOdds.Json
 {
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: constant data, the same in every Play session.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public static class JsonProcessor
 	{
 		private const int DefaultResultsCacheCapacity = 1024;

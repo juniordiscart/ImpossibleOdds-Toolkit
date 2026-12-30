@@ -7,6 +7,10 @@ namespace ImpossibleOdds.Serialization.Processors
     /// <summary>
     /// A (de)serialization processor for enum values. This includes potential alias values for the enum values.
     /// </summary>
+#if UNITY_6000_5_OR_NEWER
+    // Not reset when entering Play Mode without a domain reload: caches of type information, which only changes with a domain reload.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public class EnumProcessor : ISerializationProcessor, IDeserializationProcessor
     {
         private static readonly ConcurrentDictionary<Type, EnumSerializationReflectionMap> EnumTypeCache = new ConcurrentDictionary<Type, EnumSerializationReflectionMap>();

@@ -7,6 +7,10 @@ using ImpossibleOdds.ReflectionCaching;
 
 namespace ImpossibleOdds.DependencyInjection
 {
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: caches of type information, and the tracer, a setting that editor tools assign outside of Play Mode.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public static class DependencyInjector
 	{
 		private static readonly ConcurrentDictionary<Type, bool> InjectableTypeCache = new ConcurrentDictionary<Type, bool>();

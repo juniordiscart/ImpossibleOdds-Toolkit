@@ -35,6 +35,27 @@ These processors may work recursively. They get the serialization definition thr
 
 The list of processors defined by the serialization definition can be queried using its `SerializationProcessors` and `DeserializationProcessors` properties.
 
+### Creating Instances
+
+When a processor creates a new instance of one of your classes to deserialize into, it uses the class's parameterless constructor, public or not. Its field initializers therefore provide the values of members that are missing in the data, the same way Unity's serializer and Json.NET behave:
+
+```cs
+[JsonObject]
+public class Wave
+{
+	[JsonField]
+	private float delay = 2f;	// Still 2 when the data has no "delay".
+	[JsonField]
+	private List<string> enemies = new List<string>();	// Never null when the data has no "enemies".
+}
+```
+
+A class without a parameterless constructor is created without calling any of its constructors, so its field initializers don't run either, and missing members keep the default value of their type, e.g. `0` or `null`. Use a deserialization callback to give them a value in that case.
+
+When the constructor throws an exception, a `SerializationException` is thrown with that exception as its `InnerException`. Deserializing onto an object you created yourself never calls a constructor.
+
+**Note**: managed code stripping removes code from a build that is only reached through reflection. The toolkit's attributes protect what they mark: a type marked as an object or array (e.g. `[JsonObject]`) keeps the type and its parameterless constructor, and a marked member, serialization callback or type information attribute keeps that member or type. This holds at every stripping level, without a `link.xml` file. A sub-type that only inherits the attribute from its base class isn't protected, though: its parameterless constructor may be removed, and it's then created without a constructor, as described above. Give it its own attribute, e.g. `[JsonObject]`, or mark its constructor with Unity's `Preserve` attribute.
+
 ## Processor Configurations
 
 Custom objects, and collections such as lists and dictionaries, are processed to one of two kinds of data structures: index-based (sequence) structures such as arrays and lists, or lookup-based structures such as dictionaries. The processors that create these structures take a _configuration_ in their constructor, which defines the attributes that mark the objects and their members, and which kind of collection is created.

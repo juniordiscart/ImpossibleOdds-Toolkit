@@ -11,6 +11,10 @@ namespace ImpossibleOdds.Serialization.Processors
 	/// to a dictionary-like data structure, with the property names as keys.
 	/// This is for serialization only: anonymous types can't be deserialized into. Deserialize the data to a dictionary or custom object instead.
 	/// </summary>
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: caches of type information, which only changes with a domain reload.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public class AnonymousTypeObjectProcessor : ISerializationProcessor
 	{
 		private static readonly ConcurrentDictionary<Type, PropertyInfo[]> PropertyCache = new ConcurrentDictionary<Type, PropertyInfo[]>();

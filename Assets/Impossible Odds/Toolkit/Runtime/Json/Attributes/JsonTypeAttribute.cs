@@ -1,10 +1,12 @@
 ﻿using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Json
 {
 	[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct, AllowMultiple = true)]
-	public sealed class JsonTypeAttribute : Attribute, ILookupTypeResolutionParameter
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class JsonTypeAttribute : PreserveAttribute, ILookupTypeResolutionParameter
 	{
 		/// <inheritdoc />
 		public Type Target { get; }

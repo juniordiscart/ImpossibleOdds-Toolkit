@@ -1,9 +1,11 @@
 ﻿using System;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Weblink
 {
 	[AttributeUsage(AttributeTargets.Method)]
-	public abstract class WeblinkResponseCallbackAttribute : Attribute, IWeblinkResponseTypeAssociation
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public abstract class WeblinkResponseCallbackAttribute : PreserveAttribute, IWeblinkResponseTypeAssociation
 	{
 		public Type ResponseType { get; }
 

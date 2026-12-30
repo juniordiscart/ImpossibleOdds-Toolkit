@@ -119,8 +119,8 @@ Methods marked `[OnJsonSerializing]`, `[OnJsonSerialized]`, `[OnJsonDeserializin
 [OnJsonDeserialized]
 private void OnDeserialized()
 {
-	// Constructors don't run on deserialized objects: fill in what the data didn't provide.
-	Unlocks ??= new List<string>();
+	// Derive values that aren't part of the data, e.g. a lookup.
+	unlockSet = new HashSet<string>(Unlocks);
 }
 ```
 
@@ -162,7 +162,7 @@ Primitives, `string`, `decimal`, `Guid`, `DateTime` (ISO 8601 round-trip string)
 
 ## Pitfalls
 
-- **Deserialized objects are created without running a constructor or field initializers.** A member missing from the data is `null` or `0`, even if the field has an initializer like `= new List<string>()`. Fill in defaults in an `[OnJsonDeserialized]` callback, or deserialize into an instance you created yourself.
+- **Deserialized objects are created with their parameterless constructor**, public or not, so a member missing from the data keeps its field initializer, e.g. `= new List<string>()`. A class without a parameterless constructor is created uninitialized: missing members are `null` or `0`, so fill them in an `[OnJsonDeserialized]` callback.
 - Unmarked members are silently skipped. When a value doesn't round-trip, first check that the member has `[JsonField]` and its type has `[JsonObject]`.
 - The keys in the output aren't in declaration order. Don't rely on key order.
 - `System.Text.Json`, `Newtonsoft.Json` and `UnityEngine.JsonUtility` attributes (`[JsonProperty]`, `[SerializeField]`, …) have no effect on this serializer.

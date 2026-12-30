@@ -6,6 +6,10 @@ namespace ImpossibleOdds.DependencyInjection
 	/// The place in the source code where a binding was registered to a container.
 	/// The values are filled in by the compiler at the call site, so recording them has no runtime cost.
 	/// </summary>
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: constant data, the same in every Play session.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public readonly struct BindingSource
 	{
 		/// <summary>

@@ -731,8 +731,6 @@ public class HttpTest : MonoBehaviour
 }
 ```
 
-Check out the HTTP sample scene for a hands-on example! It will make requests to the _Impossible Odds demo server_ to demonstrate its functionality.
-
 [Logo]: ./Images/ImpossibleOddsLogo.png
 [JsonTool]: ./Json.md
 [XmlTool]: ./Xml.md

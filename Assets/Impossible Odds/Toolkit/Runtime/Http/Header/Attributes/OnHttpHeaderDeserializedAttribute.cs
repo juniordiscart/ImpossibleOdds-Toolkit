@@ -1,8 +1,10 @@
 using System;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Http
 {
     [AttributeUsage(AttributeTargets.Method)]
-    public sealed class OnHttpHeaderDeserializedAttribute : Attribute
+    [UnityEngine.Scripting.RequireAttributeUsages]
+    public sealed class OnHttpHeaderDeserializedAttribute : PreserveAttribute
     { }
 }

@@ -9,6 +9,10 @@ namespace ImpossibleOdds
 	/// <summary>
 	/// Caching system for enum display names.
 	/// </summary>
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: caches of type information, which only changes with a domain reload.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	internal static class DisplayNameCache
 	{
 		private static readonly ConcurrentDictionary<Type, Dictionary<Enum, DisplayNameAttribute>> Cache = new ConcurrentDictionary<Type, Dictionary<Enum, DisplayNameAttribute>>();

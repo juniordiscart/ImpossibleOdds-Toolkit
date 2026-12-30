@@ -44,3 +44,4 @@ Logs/*
 .claude/*
 UserSettings/*
 .idea/*
+UserSettings/EditorUserSettings.asset

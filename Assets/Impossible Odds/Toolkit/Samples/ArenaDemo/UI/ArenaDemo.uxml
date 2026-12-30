@@ -1,0 +1,138 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="ArenaDemo.uss" />
+    <ui:VisualElement name="root" class="root" picking-mode="Ignore">
+
+        <!-- Loading, or the error when the configuration couldn't be read. -->
+        <ui:VisualElement name="boot-panel" class="screen screen--center">
+            <ui:Label text="ARENA DEMO" class="title" />
+            <ui:Label name="boot-status" text="Loading..." class="body" />
+            <ui:Button name="boot-retry" text="Retry" class="button hidden" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="menu-panel" class="screen menu">
+            <ui:VisualElement class="menu__main">
+                <ui:Label text="ARENA DEMO" class="title" />
+                <ui:Label text="Impossible Odds C# Toolkit" class="subtitle" />
+                <ui:Button name="menu-play" text="Play" class="button button--primary" />
+                <ui:Button name="menu-settings" text="Settings" class="button" />
+                <ui:Button name="menu-quit" text="Quit" class="button" />
+                <ui:Label name="menu-difficulty" text="Difficulty" class="caption" />
+            </ui:VisualElement>
+            <ui:VisualElement class="card menu__scores">
+                <ui:Label text="High scores" class="heading" />
+                <ui:VisualElement name="menu-highscores" class="score-table" />
+            </ui:VisualElement>
+            <ui:VisualElement class="hints footer-hint">
+                <ui:Label text="F1" class="hint__key" />
+                <ui:Label text="Under the Hood" class="hint__text" />
+                <ui:Label text="F5" class="hint__key" />
+                <ui:Label text="Reload the configuration" class="hint__text" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="settings-panel" class="screen screen--center">
+            <ui:VisualElement class="card card--form">
+                <ui:Label text="Settings" class="heading heading--large" />
+                <ui:DropdownField name="settings-difficulty" label="Difficulty" class="field" />
+                <ui:Slider name="settings-master-volume" label="Master volume" low-value="0" high-value="1" class="field" />
+                <ui:Slider name="settings-sfx-volume" label="Effects volume" low-value="0" high-value="1" class="field" />
+                <ui:Toggle name="settings-show-fps" label="Show FPS" class="field" />
+                <ui:Toggle name="settings-screen-shake" label="Screen shake" class="field" />
+                <ui:VisualElement class="row row--end">
+                    <ui:Button name="settings-cancel" text="Cancel" class="button button--inline" />
+                    <ui:Button name="settings-back" text="Save" class="button button--inline button--primary" />
+                </ui:VisualElement>
+                <ui:Label name="settings-path" class="caption caption--path" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="hud-panel" class="hud">
+            <ui:VisualElement class="hud__top">
+                <ui:VisualElement class="hud__score-block">
+                    <ui:Label name="hud-score" text="0" class="hud__score" />
+                    <ui:VisualElement name="hud-combo" class="hud__combo">
+                        <ui:Label name="hud-combo-label" text="Combo x2" class="hud__combo-label" />
+                        <ui:VisualElement class="bar bar--thin">
+                            <ui:VisualElement name="hud-combo-fill" class="bar__fill bar__fill--combo" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:Label name="hud-wave" text="Wave 1" class="hud__wave" />
+                <ui:Label name="hud-fps" text="60 FPS" class="hud__fps" />
+            </ui:VisualElement>
+            <ui:Label name="hud-banner" text="Wave 1" class="hud__banner" />
+            <ui:VisualElement class="hud__bottom">
+                <ui:VisualElement class="hud__health">
+                    <ui:Label name="hud-health-label" text="100 / 100" class="hud__health-label" />
+                    <ui:VisualElement class="bar">
+                        <ui:VisualElement name="hud-health-fill" class="bar__fill bar__fill--health" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="hints">
+                    <ui:Label text="WASD" class="hint__key" />
+                    <ui:Label text="move" class="hint__text" />
+                    <ui:Label text="Mouse" class="hint__key" />
+                    <ui:Label text="aim" class="hint__text" />
+                    <ui:Label text="Click / Space" class="hint__key" />
+                    <ui:Label text="fire" class="hint__text" />
+                    <ui:Label text="Esc" class="hint__key" />
+                    <ui:Label text="pause" class="hint__text" />
+                    <ui:Label text="F1" class="hint__key" />
+                    <ui:Label text="Under the Hood" class="hint__text" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="pause-panel" class="screen screen--center">
+            <ui:Label text="Paused" class="title title--medium" />
+            <ui:Button name="pause-resume" text="Resume" class="button button--primary" />
+            <ui:Button name="pause-quit" text="Quit to menu" class="button" />
+            <ui:VisualElement class="card card--build">
+                <ui:Label text="Your build" class="heading" />
+                <ui:VisualElement name="pause-build" class="stat-list" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="wave-cleared-panel" class="screen screen--center">
+            <ui:Label name="wave-cleared-title" text="Wave cleared!" class="title title--medium" />
+            <ui:Label text="Pick an upgrade: click a card or press 1, 2 or 3" class="subtitle" />
+            <ui:VisualElement name="wave-cleared-choices" class="upgrade-choices" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="game-over-panel" class="screen screen--center">
+            <ui:Label text="Game over" class="title title--medium title--danger" />
+            <ui:VisualElement class="card card--stats">
+                <ui:VisualElement name="game-over-stats" class="stat-list" />
+            </ui:VisualElement>
+            <ui:Label name="game-over-note" class="subtitle subtitle--highlight" />
+            <ui:Button name="game-over-continue" text="Continue" class="button button--primary" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="high-score-panel" class="screen screen--center">
+            <ui:Label text="New high score!" class="title title--medium" />
+            <ui:Label name="high-score-rank" class="subtitle" />
+            <ui:TextField name="high-score-name" label="Your name" class="field field--name" />
+            <ui:Button name="high-score-submit" text="Save" class="button button--primary" />
+        </ui:VisualElement>
+
+        <!-- The F1 overlay: a look at the toolkit features behind the game, while it runs. -->
+        <ui:VisualElement name="hood-panel" class="hood">
+            <ui:VisualElement class="hood__header">
+                <ui:Label text="Under the Hood" class="hood__title" />
+                <ui:Button name="hood-close" text="Close (F1)" class="button button--small" />
+            </ui:VisualElement>
+            <ui:VisualElement name="hood-tabs" class="hood__tabs" />
+            <ui:Label name="hood-description" class="hood__description" />
+            <ui:ScrollView name="hood-scroll" class="hood__content">
+                <ui:Label name="hood-text" class="hood__text" />
+            </ui:ScrollView>
+            <ui:VisualElement class="hood__actions">
+                <ui:Button name="hood-reload" text="Reload (F5)" class="button button--small" />
+                <ui:Button name="hood-export" text="Export to file" class="button button--small" />
+                <ui:Button name="hood-recorder" text="Open the Injection Recorder" class="button button--small" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:Label name="toast" class="toast" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

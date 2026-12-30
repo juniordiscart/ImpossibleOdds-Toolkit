@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.DependencyInjection
 {
@@ -8,7 +9,8 @@ namespace ImpossibleOdds.DependencyInjection
 	/// Can optionally be set with a name to restrict injections for certain sources.
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property | AttributeTargets.Method | AttributeTargets.Constructor, AllowMultiple = true)]
-	public sealed class InjectAttribute : Attribute
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class InjectAttribute : PreserveAttribute
 	{
 		private readonly HashSet<string> injectionNames = null;
 

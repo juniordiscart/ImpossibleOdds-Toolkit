@@ -14,6 +14,10 @@ namespace ImpossibleOdds.Serialization.Processors
 	/// match the type to the value's binary representation. The type is recommended to
 	/// be directly supported by the serialization definition instead.
 	/// </summary>
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: constant data, the same in every Play session.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public class PrimitiveTypeProcessor : ISerializationProcessor, IDeserializationProcessor
 	{
 		private const string TrueStringAlternative = "1";

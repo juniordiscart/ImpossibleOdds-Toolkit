@@ -1,9 +1,11 @@
 using System;
 using ImpossibleOdds.Serialization;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.Http
 {
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
-    public sealed class HttpHeaderObjectAttribute : Attribute, ILookupTypeObject
+    [UnityEngine.Scripting.RequireAttributeUsages]
+    public sealed class HttpHeaderObjectAttribute : PreserveAttribute, ILookupTypeObject
     { }
 }

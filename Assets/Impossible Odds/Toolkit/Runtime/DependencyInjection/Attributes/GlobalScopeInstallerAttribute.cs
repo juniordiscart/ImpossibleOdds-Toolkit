@@ -1,4 +1,5 @@
 ﻿using System;
+using ImpossibleOdds.Internal;
 
 namespace ImpossibleOdds.DependencyInjection
 {
@@ -6,7 +7,8 @@ namespace ImpossibleOdds.DependencyInjection
 	/// Defines a static method as a global dependency scope installer.
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
-	public sealed class GlobalScopeInstallerAttribute : Attribute
+	[UnityEngine.Scripting.RequireAttributeUsages]
+	public sealed class GlobalScopeInstallerAttribute : PreserveAttribute
 	{
 		public int InstallPriority { get; }
 

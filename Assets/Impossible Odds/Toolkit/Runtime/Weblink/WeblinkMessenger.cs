@@ -9,6 +9,10 @@ namespace ImpossibleOdds.Weblink
 	/// <summary>
 	/// Compares requests by reference. Requests are always classes, since a response type can only be defined on a class.
 	/// </summary>
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: constant data, the same in every Play session.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	internal sealed class RequestIdentityComparer<T> : IEqualityComparer<T>
 	{
 		public static readonly RequestIdentityComparer<T> Instance = new RequestIdentityComparer<T>();
@@ -32,6 +36,10 @@ namespace ImpossibleOdds.Weblink
 	/// <typeparam name="THandle">Type of handles.</typeparam>
 	/// <typeparam name="TResponseAssoc">Type of the attribute that associates a request type with a response type.</typeparam>
 	/// <typeparam name="TResponseCallback">Type of the attribute for invoking targeted callbacks.</typeparam>
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: a monotonic clock for timeouts; only differences between its readings matter.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public abstract class WeblinkMessenger<TRequest, TResponse, THandle, TResponseAssoc, TResponseCallback> : IWeblinkMessenger<TRequest, TResponse, THandle>
 	where TRequest : IWeblinkRequest
 	where TResponse : IWeblinkResponse

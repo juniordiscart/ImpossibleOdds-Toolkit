@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 13ba94eef3efc4af6a18239f6ed5d363, type: 3}
+  m_Name: PrefabCatalog
+  m_EditorClassIdentifier: ImpossibleOdds.Toolkit.Samples.ArenaDemo::ImpossibleOdds.Samples.ArenaDemo.PrefabCatalog
+  player: {fileID: 7500661514945374617, guid: 043af5c5c04f347139c7c610da3ac011, type: 3}
+  playerProjectile: {fileID: 4952844323817156927, guid: f98746166815543a48b443542de2705c, type: 3}
+  enemyProjectile: {fileID: 3311900299655582649, guid: 71e538523462e42059bcda55383a8bb1, type: 3}
+  enemyModels:
+  - name: Wedge
+    prefab: {fileID: 2621310003811161202, guid: 2de685aaa992a45aca46afb386117929, type: 3}
+  - name: Saucer
+    prefab: {fileID: 2227553648457984670, guid: 9b32b10a1486047d7a3746eabec535d8, type: 3}
+  - name: Ram
+    prefab: {fileID: 4727370302772310304, guid: 40d39e16cb0ef4e238bd4f9cae3129a4, type: 3}

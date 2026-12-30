@@ -6,6 +6,10 @@ using System.Reflection;
 
 namespace ImpossibleOdds.ReflectionCaching
 {
+#if UNITY_6000_5_OR_NEWER
+	// Not reset when entering Play Mode without a domain reload: caches of type information, which only changes with a domain reload.
+	[Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
 	public static class TypeReflectionUtilities
 	{
 		/// <summary>

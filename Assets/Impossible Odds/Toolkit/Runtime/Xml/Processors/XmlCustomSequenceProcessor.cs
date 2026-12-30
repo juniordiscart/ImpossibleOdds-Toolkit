@@ -74,7 +74,7 @@ namespace ImpossibleOdds.Xml.Processors
 					return true;
 				}
 
-				object targetInstance = CreateInstance(instanceType);
+				object targetInstance = SerializationUtilities.CreateInstance(instanceType);
 				DeserializeInto(targetInstance, (XElement)dataToDeserialize, context);
 				result = targetInstance;
 				return true;
@@ -287,21 +287,6 @@ namespace ImpossibleOdds.Xml.Processors
 					throw new XmlException($"The type information for the list of type {sourceType.Name} is set to be stored as an element, but lists marked with {nameof(XmlListAttribute)} only support type information stored as an attribute.");
 				}
 			}
-		}
-
-		/// <summary>
-		/// Lists need their constructor to run, as it sets up their storage.
-		/// So unlike custom objects, they are created with their parameterless constructor, when they have one.
-		/// </summary>
-		private static object CreateInstance(Type instanceType)
-		{
-			bool hasParameterlessConstructor =
-				instanceType.IsValueType ||
-				(instanceType.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null) != null);
-
-			return hasParameterlessConstructor ?
-				Activator.CreateInstance(instanceType, true) :
-				SerializationUtilities.CreateInstance(instanceType);
 		}
 
 		private static bool IsCustomList(Type type)
